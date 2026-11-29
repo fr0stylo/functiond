@@ -53,7 +53,9 @@ func NewPool[V Stopable](maxSize int, poolFactory PoolFactory[V], downscaleTimeo
 		downscaleTimeout: 5 * time.Second,
 	}
 
+	p.m.Lock()
 	p.gc = time.AfterFunc(p.cleanerInterval, p.downscale)
+	p.m.Unlock()
 
 	return p
 }

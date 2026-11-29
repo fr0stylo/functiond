@@ -229,3 +229,133 @@ func TestPoolDestroyLetsWaitingAcquireCreateReplacement(t *testing.T) {
 		require.NoError(t, second.Release())
 	})
 }
+
+func TestPoolCloseStopsResourcesAndRejectsNewWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := pool.NewPool[*Element](3, nil, 5*time.Second)
+		assert.True(t, p.IsOpen())
+
+		leased := &Element{data: "leased"}
+		idle := &Element{data: "idle"}
+		require.NoError(t, p.Add(leased))
+		_, err := p.Aquire(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, p.Add(idle))
+
+		require.NoError(t, p.Close(t.Context()))
+		assert.False(t, p.IsOpen())
+		assert.Equal(t, 1, leased.stopCalls)
+		assert.Equal(t, 1, idle.stopCalls)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		lease, err := p.Aquire(ctx)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, context.DeadlineExceeded)
+		assert.Nil(t, lease)
+		assert.Error(t, p.Add(&Element{data: "new"}))
+		assert.Error(t, p.Close(t.Context()))
+		assert.Error(t, p.Drain(t.Context()))
+
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+		assert.Equal(t, 1, leased.stopCalls)
+		assert.Equal(t, 1, idle.stopCalls, "downscale should stop running after close")
+	})
+}
+
+func TestPoolDownscaleContinuesAfterFirstTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := pool.NewPool[*Element](1, nil, 5*time.Second)
+		time.Sleep(6 * time.Second)
+
+		idle := &Element{data: "idle"}
+		require.NoError(t, p.Add(idle))
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+
+		assert.Equal(t, 1, idle.stopCalls)
+		assert.Zero(t, p.Size())
+		assert.Zero(t, p.IdleSize())
+	})
+}
+
+func TestPoolDrainEmptyClosesPool(t *testing.T) {
+	p := pool.NewPool[*Element](1, nil, 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	require.NoError(t, p.Drain(ctx))
+	assert.False(t, p.IsOpen())
+	assert.Error(t, p.Add(&Element{}))
+	assert.Error(t, p.Drain(ctx))
+}
+
+func TestPoolDrainStopsIdleResource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := pool.NewPool[*Element](1, nil, 5*time.Second)
+		idle := &Element{data: "idle"}
+		require.NoError(t, p.Add(idle))
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		require.NoError(t, p.Drain(ctx))
+		assert.False(t, p.IsOpen())
+		assert.Equal(t, 1, idle.stopCalls)
+		assert.Zero(t, p.Size())
+		assert.Zero(t, p.IdleSize())
+	})
+}
+
+func TestPoolDrainWaitsForLeasedResource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := pool.NewPool[*Element](2, nil, 5*time.Second)
+		resource := &Element{data: "leased"}
+		require.NoError(t, p.Add(resource))
+		lease, err := p.Aquire(t.Context())
+		require.NoError(t, err)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		drained := make(chan error, 1)
+		go func() {
+			drained <- p.Drain(ctx)
+		}()
+		synctest.Wait()
+		select {
+		case err := <-drained:
+			t.Fatalf("Drain returned before the lease was released: %v", err)
+		default:
+		}
+		assert.False(t, p.IsOpen())
+		assert.Zero(t, resource.stopCalls)
+		assert.Error(t, p.Add(&Element{}))
+		newLease, err := p.Aquire(ctx)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, context.DeadlineExceeded)
+		assert.Nil(t, newLease)
+
+		require.NoError(t, lease.Release())
+		select {
+		case err := <-drained:
+			require.NoError(t, err)
+		case <-ctx.Done():
+			t.Fatalf("Drain did not finish after the lease was released: %v", ctx.Err())
+		}
+		assert.Equal(t, 1, resource.stopCalls)
+		assert.Zero(t, p.Size())
+	})
+}
+
+func TestPoolDrainReturnsContextError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := pool.NewPool[*Element](1, nil, 5*time.Second)
+		idle := &Element{data: "idle"}
+		require.NoError(t, p.Add(idle))
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		require.ErrorIs(t, p.Drain(ctx), context.Canceled)
+		assert.Zero(t, idle.stopCalls)
+	})
+}

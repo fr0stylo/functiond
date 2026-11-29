@@ -17,10 +17,19 @@ type PoolFactory[V Stopable] interface {
 	Create(ctx context.Context, name string) (V, error)
 }
 
+type PoolState int
+
+const (
+	_ PoolState = iota
+	PoolOpen
+	PoolDraining
+	PoolClosed
+)
+
 type Pool[V Stopable] struct {
 	m                *sync.Mutex
-	s                *sync.Cond
 	notify           *utils.Notifier
+	state            PoolState
 	idleQueue        *list.List
 	container        map[string]*Element[V]
 	maxSize          int
@@ -28,14 +37,15 @@ type Pool[V Stopable] struct {
 	factory          PoolFactory[V]
 	cleanerInterval  time.Duration
 	downscaleTimeout time.Duration
+	gc               *time.Timer
 }
 
 func NewPool[V Stopable](maxSize int, poolFactory PoolFactory[V], downscaleTimeout time.Duration) *Pool[V] {
-	m := &sync.Mutex{}
 	p := &Pool[V]{
 		idleQueue:        list.New(),
 		container:        map[string]*Element[V]{},
-		m:                m,
+		m:                &sync.Mutex{},
+		state:            PoolOpen,
 		notify:           utils.NewNotifier(),
 		maxSize:          maxSize,
 		factory:          poolFactory,
@@ -43,7 +53,8 @@ func NewPool[V Stopable](maxSize int, poolFactory PoolFactory[V], downscaleTimeo
 		downscaleTimeout: 5 * time.Second,
 	}
 
-	time.AfterFunc(p.cleanerInterval, p.downscale)
+	p.gc = time.AfterFunc(p.cleanerInterval, p.downscale)
+
 	return p
 }
 
@@ -74,12 +85,19 @@ func (r *Pool[V]) downscale() {
 		go l.Destroy(context.Background())
 	}
 
-	time.AfterFunc(r.cleanerInterval, r.downscale)
+	r.gc.Reset(r.cleanerInterval)
 }
 
 // Aquire returns an idle resource or creates one when there is room and a factory.
 // Otherwise it waits for a resource to be released or added, or for room to create one.
 func (r *Pool[V]) Aquire(ctx context.Context) (*Lease[V], error) {
+	if !r.IsOpen() {
+		return nil, errors.New("pool already closed")
+	}
+	return r.aquire(ctx)
+}
+
+func (r *Pool[V]) aquire(ctx context.Context) (*Lease[V], error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -115,8 +133,10 @@ func (r *Pool[V]) Aquire(ctx context.Context) (*Lease[V], error) {
 		}
 	}
 }
-
 func (r *Pool[V]) Add(el V) error {
+	if !r.IsOpen() {
+		return errors.New("pool already closed")
+	}
 	r.m.Lock()
 	defer r.m.Unlock()
 
@@ -146,10 +166,65 @@ func (r *Pool[V]) Size() int {
 	return len(r.container)
 }
 
+func (r *Pool[V]) updateState(v PoolState) {
+	r.m.Lock()
+	defer r.m.Unlock()
+	r.state = v
+}
+
+func (r *Pool[V]) IsOpen() bool {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	return r.state == PoolOpen
+}
+
+func (r *Pool[V]) Drain(ctx context.Context) error {
+	if !r.IsOpen() {
+		return errors.New("closing already closing pool")
+	}
+	r.updateState(PoolDraining)
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r.m.Lock()
+		r.gc.Stop()
+		r.m.Unlock()
+		if r.Size() == 0 {
+			break
+		}
+
+		l, err := r.aquire(ctx)
+		if err != nil {
+			return err
+		}
+
+		if err := l.Destroy(ctx); err != nil {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+		default:
+		}
+	}
+
+	r.updateState(PoolClosed)
+	return nil
+}
+
 func (r *Pool[V]) Close(ctx context.Context) error {
+	if !r.IsOpen() {
+		return errors.New("closing already closing pool")
+	}
+	r.gc.Stop()
+	r.updateState(PoolDraining)
 	for _, v := range r.container {
 		v.val.Stop(ctx)
 	}
 
+	r.updateState(PoolClosed)
 	return nil
 }

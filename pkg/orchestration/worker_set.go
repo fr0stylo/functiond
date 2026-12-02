@@ -50,14 +50,14 @@ func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, e
 	}
 	key, _ := l.Key()
 	resp, err := b.Execute(timeoutCtx, payload)
+	defer l.Release()
 	if err != nil {
 		log.Printf("[%s] timeout period elapsed %s", key, time.Since(t))
-		go l.Destroy(ctx)
+
 		return &ExecResult{Err: err}, err
 	}
 
 	log.Printf("[%s][%s] %s", key, time.Since(t), resp)
-	defer l.Release()
 
 	return resp, nil
 }

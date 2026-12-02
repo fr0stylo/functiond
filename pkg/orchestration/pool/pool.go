@@ -26,6 +26,12 @@ const (
 	PoolClosed
 )
 
+var (
+	ErrPoolDraining = errors.New("pool is draining")
+	ErrPoolClosed   = errors.New("pool closed")
+	ErrPoolUnknown  = errors.New("pool reached unknown state")
+)
+
 type Pool[V Stopable] struct {
 	m                *sync.Mutex
 	notify           *utils.Notifier
@@ -72,6 +78,10 @@ func (r *Pool[V]) formLease(el *Element[V]) *Lease[V] {
 }
 
 func (r *Pool[V]) downscale() {
+	if err := r.mustOpen(); err != nil {
+		return
+	}
+
 	r.m.Lock()
 	defer r.m.Unlock()
 	t := time.Now().UnixMilli()
@@ -93,9 +103,10 @@ func (r *Pool[V]) downscale() {
 // Aquire returns an idle resource or creates one when there is room and a factory.
 // Otherwise it waits for a resource to be released or added, or for room to create one.
 func (r *Pool[V]) Aquire(ctx context.Context) (*Lease[V], error) {
-	if !r.IsOpen() {
-		return nil, errors.New("pool already closed")
+	if err := r.mustOpen(); err != nil {
+		return nil, err
 	}
+
 	return r.aquire(ctx)
 }
 
@@ -119,10 +130,19 @@ func (r *Pool[V]) aquire(ctx context.Context) (*Lease[V], error) {
 			r.m.Lock()
 			r.creating--
 			defer r.m.Unlock()
+
 			if err != nil {
 				r.notify.Notify()
 				return nil, err
 			}
+			if r.state != PoolOpen {
+				r.container[e.name] = e
+				r.idleQueue.PushBack(e)
+				r.notify.Notify()
+
+				return nil, ErrPoolDraining
+			}
+
 			return r.formLease(e), nil
 		}
 
@@ -136,8 +156,8 @@ func (r *Pool[V]) aquire(ctx context.Context) (*Lease[V], error) {
 	}
 }
 func (r *Pool[V]) Add(el V) error {
-	if !r.IsOpen() {
-		return errors.New("pool already closed")
+	if err := r.mustOpen(); err != nil {
+		return err
 	}
 	r.m.Lock()
 	defer r.m.Unlock()
@@ -174,6 +194,23 @@ func (r *Pool[V]) updateState(v PoolState) {
 	r.state = v
 }
 
+func (r *Pool[V]) mustOpen() error {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	switch r.state {
+	case PoolClosed:
+		return ErrPoolClosed
+	case PoolDraining:
+		return ErrPoolDraining
+	case PoolOpen:
+		return nil
+	default:
+		return ErrPoolUnknown
+	}
+
+}
+
 func (r *Pool[V]) IsOpen() bool {
 	r.m.Lock()
 	defer r.m.Unlock()
@@ -182,39 +219,56 @@ func (r *Pool[V]) IsOpen() bool {
 }
 
 func (r *Pool[V]) Drain(ctx context.Context) error {
-	if !r.IsOpen() {
-		return errors.New("closing already closing pool")
+	r.m.Lock()
+
+	switch r.state {
+	case PoolClosed:
+		r.m.Unlock()
+		return ErrPoolClosed
+	case PoolOpen:
+		r.state = PoolDraining
+		r.gc.Stop()
+		r.notify.Notify()
 	}
-	r.updateState(PoolDraining)
+
+	r.m.Unlock()
 
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+
 		r.m.Lock()
-		r.gc.Stop()
+		if len(r.container) == 0 && r.creating == 0 {
+			r.state = PoolClosed
+			r.notify.Notify()
+			r.m.Unlock()
+			return nil
+		}
+
+		if e := r.idleQueue.Front(); e != nil {
+			el := e.Value.(*Element[V])
+			r.idleQueue.Remove(e)
+
+			lease := r.formLease(el)
+			r.m.Unlock()
+
+			if err := lease.Destroy(ctx); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		notify := r.notify.Wait()
 		r.m.Unlock()
-		if r.Size() == 0 {
-			break
-		}
-
-		l, err := r.aquire(ctx)
-		if err != nil {
-			return err
-		}
-
-		if err := l.Destroy(ctx); err != nil {
-			return err
-		}
 
 		select {
 		case <-ctx.Done():
-		default:
+			return ctx.Err()
+		case <-notify:
 		}
 	}
-
-	r.updateState(PoolClosed)
-	return nil
 }
 
 func (r *Pool[V]) Close(ctx context.Context) error {

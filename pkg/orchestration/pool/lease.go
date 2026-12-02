@@ -38,18 +38,20 @@ func (r *Lease[V]) Destroy(ctx context.Context) error {
 		defer r.pool.m.Unlock()
 		return ErrorLeaseExpired
 	}
-	delete(r.pool.container, r.resource.name)
 	el := r.resource.val
-	r.resource = nil
 	r.pool.m.Unlock()
 
-	err := el.Stop(ctx)
+	if err := el.Stop(ctx); err != nil {
+		return err
+	}
 
 	r.pool.m.Lock()
+	delete(r.pool.container, r.resource.name)
+	r.resource = nil
 	r.pool.notify.Notify()
 	r.pool.m.Unlock()
 
-	return err
+	return nil
 }
 
 func (r *Lease[V]) Value() (V, error) {

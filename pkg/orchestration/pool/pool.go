@@ -78,12 +78,11 @@ func (r *Pool[V]) formLease(el *Element[V]) *Lease[V] {
 }
 
 func (r *Pool[V]) downscale() {
+	r.m.Lock()
+	defer r.m.Unlock()
 	if err := r.mustOpen(); err != nil {
 		return
 	}
-
-	r.m.Lock()
-	defer r.m.Unlock()
 	t := time.Now().UnixMilli()
 	leases := []*Lease[V]{}
 
@@ -103,20 +102,17 @@ func (r *Pool[V]) downscale() {
 // Aquire returns an idle resource or creates one when there is room and a factory.
 // Otherwise it waits for a resource to be released or added, or for room to create one.
 func (r *Pool[V]) Aquire(ctx context.Context) (*Lease[V], error) {
-	if err := r.mustOpen(); err != nil {
-		return nil, err
-	}
-
-	return r.aquire(ctx)
-}
-
-func (r *Pool[V]) aquire(ctx context.Context) (*Lease[V], error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 
 		r.m.Lock()
+		if err := r.mustOpen(); err != nil {
+			r.m.Unlock()
+
+			return nil, err
+		}
 		if e := r.idleQueue.Front(); e != nil {
 			r.idleQueue.Remove(e)
 			defer r.m.Unlock()
@@ -156,11 +152,11 @@ func (r *Pool[V]) aquire(ctx context.Context) (*Lease[V], error) {
 	}
 }
 func (r *Pool[V]) Add(el V) error {
+	r.m.Lock()
+	defer r.m.Unlock()
 	if err := r.mustOpen(); err != nil {
 		return err
 	}
-	r.m.Lock()
-	defer r.m.Unlock()
 
 	if len(r.container)+r.creating >= r.maxSize {
 		return errors.New("max capacity reached")
@@ -195,9 +191,6 @@ func (r *Pool[V]) updateState(v PoolState) {
 }
 
 func (r *Pool[V]) mustOpen() error {
-	r.m.Lock()
-	defer r.m.Unlock()
-
 	switch r.state {
 	case PoolClosed:
 		return ErrPoolClosed

@@ -63,7 +63,7 @@ func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, e
 }
 
 func (r *WorkerSet) Shutdown(ctx context.Context) error {
-	return r.pool.Close(ctx)
+	return r.pool.Drain(ctx)
 }
 
 func NewWorkerSet(ctx context.Context, opts ...Opts[WorkerSetOptions]) (*WorkerSet, error) {

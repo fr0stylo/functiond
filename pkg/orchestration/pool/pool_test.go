@@ -238,18 +238,24 @@ func TestPoolCloseStopsResourcesAndRejectsNewWork(t *testing.T) {
 		leased := &Element{data: "leased"}
 		idle := &Element{data: "idle"}
 		require.NoError(t, p.Add(leased))
-		_, err := p.Aquire(t.Context())
+		lease, err := p.Aquire(t.Context())
 		require.NoError(t, err)
 		require.NoError(t, p.Add(idle))
 
-		require.NoError(t, p.Close(t.Context()))
+		closed := make(chan error, 1)
+		go func() {
+			closed <- p.Close(t.Context())
+		}()
+		synctest.Wait()
+		require.NoError(t, lease.Release())
+		require.NoError(t, <-closed)
 		assert.False(t, p.IsOpen())
 		assert.Equal(t, 1, leased.stopCalls)
 		assert.Equal(t, 1, idle.stopCalls)
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		lease, err := p.Aquire(ctx)
+		lease, err = p.Aquire(ctx)
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, context.DeadlineExceeded)
 		assert.Nil(t, lease)

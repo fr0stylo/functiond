@@ -265,15 +265,5 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 }
 
 func (r *Pool[V]) Close(ctx context.Context) error {
-	if !r.IsOpen() {
-		return errors.New("closing already closing pool")
-	}
-	r.gc.Stop()
-	r.updateState(PoolDraining)
-	for _, v := range r.container {
-		v.val.Stop(ctx)
-	}
-
-	r.updateState(PoolClosed)
-	return nil
+	return r.Drain(ctx)
 }

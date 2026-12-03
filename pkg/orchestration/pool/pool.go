@@ -23,13 +23,15 @@ const (
 	_ PoolState = iota
 	PoolOpen
 	PoolDraining
+	PoolPartiallyDrained
 	PoolClosed
 )
 
 var (
-	ErrPoolDraining = errors.New("pool is draining")
-	ErrPoolClosed   = errors.New("pool closed")
-	ErrPoolUnknown  = errors.New("pool reached unknown state")
+	ErrPoolDraining       = errors.New("pool is draining")
+	ErrPoolParialyDrained = errors.New("pool drained with errors")
+	ErrPoolClosed         = errors.New("pool closed")
+	ErrPoolUnknown        = errors.New("pool reached unknown state")
 )
 
 type Pool[V Stopable] struct {
@@ -213,11 +215,14 @@ func (r *Pool[V]) IsOpen() bool {
 
 func (r *Pool[V]) Drain(ctx context.Context) error {
 	r.m.Lock()
-
+	destructionFailed := 0
 	switch r.state {
 	case PoolClosed:
-		r.m.Unlock()
-		return ErrPoolClosed
+		if len(r.container) == destructionFailed && r.creating == 0 {
+			r.m.Unlock()
+
+			return ErrPoolClosed
+		}
 	case PoolOpen:
 		r.state = PoolDraining
 		r.gc.Stop()
@@ -232,10 +237,17 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 		}
 
 		r.m.Lock()
-		if len(r.container) == 0 && r.creating == 0 {
+		if len(r.container) == destructionFailed && r.creating == 0 {
 			r.state = PoolClosed
 			r.notify.Notify()
+
+			if destructionFailed > 0 {
+				r.m.Unlock()
+				r.updateState(PoolPartiallyDrained)
+				return ErrPoolParialyDrained
+			}
 			r.m.Unlock()
+
 			return nil
 		}
 
@@ -247,7 +259,10 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 			r.m.Unlock()
 
 			if err := lease.Destroy(ctx); err != nil {
-				return err
+				r.m.Lock()
+				destructionFailed++
+				r.m.Unlock()
+				r.updateState(PoolPartiallyDrained)
 			}
 
 			continue
@@ -261,6 +276,12 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 			return ctx.Err()
 		case <-notify:
 		}
+
+		if destructionFailed > 0 {
+			return ErrPoolParialyDrained
+		}
+
+		return nil
 	}
 }
 

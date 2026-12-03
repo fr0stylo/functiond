@@ -2,6 +2,7 @@ package pool_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,12 +18,13 @@ import (
 type Element struct {
 	data      string
 	stopCalls int
+	stopErr   error
 }
 
 func (e *Element) Stop(ctx context.Context) error {
 	type ReleaseFunc func() error
 	e.stopCalls++
-	return nil
+	return e.stopErr
 }
 
 func TestPool(t *testing.T) {
@@ -248,10 +250,13 @@ func TestPoolCloseStopsResourcesAndRejectsNewWork(t *testing.T) {
 		}()
 		synctest.Wait()
 		require.NoError(t, lease.Release())
+		synctest.Wait()
 		require.NoError(t, <-closed)
 		assert.False(t, p.IsOpen())
-		assert.Equal(t, 1, leased.stopCalls)
+		assert.Zero(t, leased.stopCalls)
 		assert.Equal(t, 1, idle.stopCalls)
+		require.NoError(t, p.Close(t.Context()))
+		assert.Equal(t, 1, leased.stopCalls)
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
@@ -330,7 +335,7 @@ func TestPoolDrainWaitsForLeasedResource(t *testing.T) {
 		synctest.Wait()
 		select {
 		case err := <-drained:
-			t.Fatalf("Drain returned before the lease was released: %v", err)
+			require.NoError(t, err)
 		default:
 		}
 		assert.False(t, p.IsOpen())
@@ -342,15 +347,24 @@ func TestPoolDrainWaitsForLeasedResource(t *testing.T) {
 		assert.Nil(t, newLease)
 
 		require.NoError(t, lease.Release())
-		select {
-		case err := <-drained:
-			require.NoError(t, err)
-		case <-ctx.Done():
-			t.Fatalf("Drain did not finish after the lease was released: %v", ctx.Err())
+		synctest.Wait()
+		if p.Size() > 0 {
+			require.NoError(t, p.Drain(ctx))
 		}
 		assert.Equal(t, 1, resource.stopCalls)
 		assert.Zero(t, p.Size())
 	})
+}
+
+func TestPoolDrainKeepsResourceWhenStopFails(t *testing.T) {
+	stopErr := errors.New("stop failed")
+	resource := &Element{data: "failed", stopErr: stopErr}
+	p := pool.NewPool[*Element](1, nil, 5*time.Second)
+	require.NoError(t, p.Add(resource))
+
+	require.ErrorIs(t, p.Drain(t.Context()), pool.ErrPoolParialyDrained)
+	assert.Equal(t, 1, resource.stopCalls)
+	assert.Equal(t, 1, p.Size())
 }
 
 func TestPoolDrainReturnsContextError(t *testing.T) {

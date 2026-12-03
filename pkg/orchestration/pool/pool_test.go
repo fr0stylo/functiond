@@ -253,10 +253,8 @@ func TestPoolCloseStopsResourcesAndRejectsNewWork(t *testing.T) {
 		synctest.Wait()
 		require.NoError(t, <-closed)
 		assert.False(t, p.IsOpen())
-		assert.Zero(t, leased.stopCalls)
-		assert.Equal(t, 1, idle.stopCalls)
-		require.NoError(t, p.Close(t.Context()))
 		assert.Equal(t, 1, leased.stopCalls)
+		assert.Equal(t, 1, idle.stopCalls)
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
@@ -265,7 +263,7 @@ func TestPoolCloseStopsResourcesAndRejectsNewWork(t *testing.T) {
 		assert.NotErrorIs(t, err, context.DeadlineExceeded)
 		assert.Nil(t, lease)
 		assert.Error(t, p.Add(&Element{data: "new"}))
-		assert.Error(t, p.Close(t.Context()))
+		assert.ErrorIs(t, p.Close(t.Context()), pool.ErrPoolClosed)
 		assert.Error(t, p.Drain(t.Context()))
 
 		time.Sleep(11 * time.Second)

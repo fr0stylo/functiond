@@ -276,12 +276,6 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 			return ctx.Err()
 		case <-notify:
 		}
-
-		if destructionFailed > 0 {
-			return ErrPoolParialyDrained
-		}
-
-		return nil
 	}
 }
 

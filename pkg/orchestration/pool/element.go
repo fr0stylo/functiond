@@ -11,6 +11,7 @@ type Element[V Stopable] struct {
 	val      V
 	refCount int
 	touched  int64
+	stopErr  error
 }
 
 func NewElement[V Stopable](v V) *Element[V] {

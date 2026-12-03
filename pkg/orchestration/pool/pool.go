@@ -213,12 +213,22 @@ func (r *Pool[V]) IsOpen() bool {
 	return r.state == PoolOpen
 }
 
+func (r *Pool[V]) FailedElements() int {
+	c := 0
+	for _, v := range r.container {
+		if v.stopErr != nil {
+			c++
+		}
+	}
+
+	return c
+}
+
 func (r *Pool[V]) Drain(ctx context.Context) error {
 	r.m.Lock()
-	destructionFailed := 0
 	switch r.state {
 	case PoolClosed:
-		if len(r.container) == destructionFailed && r.creating == 0 {
+		if len(r.container) == r.FailedElements() && r.creating == 0 {
 			r.m.Unlock()
 
 			return ErrPoolClosed
@@ -237,11 +247,11 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 		}
 
 		r.m.Lock()
-		if len(r.container) == destructionFailed && r.creating == 0 {
+		if len(r.container) == r.FailedElements() && r.creating == 0 {
 			r.state = PoolClosed
 			r.notify.Notify()
 
-			if destructionFailed > 0 {
+			if r.FailedElements() > 0 {
 				r.m.Unlock()
 				r.updateState(PoolPartiallyDrained)
 				return ErrPoolParialyDrained
@@ -259,9 +269,6 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 			r.m.Unlock()
 
 			if err := lease.Destroy(ctx); err != nil {
-				r.m.Lock()
-				destructionFailed++
-				r.m.Unlock()
 				r.updateState(PoolPartiallyDrained)
 			}
 

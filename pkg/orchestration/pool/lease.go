@@ -44,7 +44,11 @@ func (r *Lease[V]) Destroy(ctx context.Context) error {
 	r.pool.m.Unlock()
 
 	if err := el.Stop(ctx); err != nil {
+		r.pool.m.Lock()
 		resource.stopErr = err
+		r.pool.notify.Notify()
+		r.pool.m.Unlock()
+
 		return err
 	}
 

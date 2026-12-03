@@ -288,6 +288,15 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 	}
 }
 
+func (r *Pool[V]) Reset() error {
+	if r.state == PoolClosed {
+		r.gc.Reset(r.downscaleTimeout)
+		r.updateState(PoolOpen)
+	}
+
+	return errors.ErrUnsupported
+}
+
 func (r *Pool[V]) Close(ctx context.Context) error {
 	return r.Drain(ctx)
 }

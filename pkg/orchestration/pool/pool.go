@@ -200,6 +200,8 @@ func (r *Pool[V]) mustOpen() error {
 		return ErrPoolDraining
 	case PoolOpen:
 		return nil
+	case PoolPartiallyDrained:
+		return ErrPoolParialyDrained
 	default:
 		return ErrPoolUnknown
 	}

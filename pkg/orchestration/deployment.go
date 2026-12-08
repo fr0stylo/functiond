@@ -3,6 +3,7 @@ package orchestration
 import (
 	"context"
 	"errors"
+	"functiond/pkg/orchestration/pool"
 	"sync"
 )
 
@@ -80,10 +81,17 @@ func (r *Deployment) active() (WorkersSet, error) {
 func (r *Deployment) Shutdown(ctx context.Context) error {
 	r.lifecycle.Lock()
 	defer r.lifecycle.Unlock()
+	for _, ws := range r.revisions {
+		if err := ws.Shutdown(ctx); err != nil && !errors.Is(err, pool.ErrPoolClosed) {
+			return err
+		}
+	}
+
 	ws, err := r.active()
 	if err != nil {
 		return err
 	}
+
 	return ws.Shutdown(ctx)
 }
 

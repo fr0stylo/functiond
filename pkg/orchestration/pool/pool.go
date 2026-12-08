@@ -17,7 +17,7 @@ type PoolFactory[V Stopable] interface {
 	Create(ctx context.Context, name string) (V, error)
 }
 
-type PoolState int
+type PoolState uint8
 
 const (
 	_ PoolState = iota

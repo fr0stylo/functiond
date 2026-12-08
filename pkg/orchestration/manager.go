@@ -7,6 +7,7 @@ import (
 
 type WorkersSet interface {
 	Executor
+	Start(context.Context) error
 	Shutdown(context.Context) error
 }
 

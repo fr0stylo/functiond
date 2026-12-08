@@ -1,0 +1,96 @@
+package orchestration
+
+import (
+	"context"
+	"errors"
+	"sync"
+)
+
+var (
+	ErrDeploymentNoRevision         = errors.New("deployment have no revision")
+	ErrorDeploymentRevisionNotFound = errors.New("deployment revision not found")
+	ErrorDeploymentFailed           = errors.New("deployment failed to start")
+	ErrorDeploymentDrainFailed      = errors.New("deployment failed to drain")
+)
+
+type Deployment struct {
+	idx       int
+	lifecycle sync.Mutex
+	revisions []WorkersSet
+	m         sync.RWMutex
+}
+
+func NewDeployment() *Deployment {
+	return &Deployment{}
+}
+
+func (r *Deployment) Start(ctx context.Context) error {
+	return nil
+}
+
+func (r *Deployment) Register(ws WorkersSet) {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	r.revisions = append(r.revisions, ws)
+}
+
+func (r *Deployment) Activate(ctx context.Context, v int) error {
+	// Serialize lifecycle changes while allowing calls to the new revision during drain.
+	r.lifecycle.Lock()
+	defer r.lifecycle.Unlock()
+
+	r.m.RLock()
+	if v < 1 || v > len(r.revisions) {
+		r.m.RUnlock()
+		return ErrDeploymentNoRevision
+	}
+	next := r.revisions[v-1]
+	r.m.RUnlock()
+	if err := next.Start(ctx); err != nil {
+		return errors.Join(err, ErrorDeploymentFailed)
+	}
+
+	r.m.Lock()
+	prev := r.idx
+	r.idx = v
+	var old WorkersSet
+	if prev > 0 && prev != v {
+		old = r.revisions[prev-1]
+	}
+	r.m.Unlock()
+
+	if old != nil {
+		if err := old.Shutdown(ctx); err != nil {
+			return errors.Join(err, ErrorDeploymentDrainFailed)
+		}
+	}
+	return nil
+}
+
+func (r *Deployment) active() (WorkersSet, error) {
+	r.m.RLock()
+	defer r.m.RUnlock()
+	if r.idx == 0 {
+		return nil, ErrDeploymentNoRevision
+	}
+	return r.revisions[r.idx-1], nil
+}
+
+func (r *Deployment) Shutdown(ctx context.Context) error {
+	r.lifecycle.Lock()
+	defer r.lifecycle.Unlock()
+	ws, err := r.active()
+	if err != nil {
+		return err
+	}
+	return ws.Shutdown(ctx)
+}
+
+func (r *Deployment) Execute(ctx context.Context, body []byte) (*ExecResult, error) {
+	ws, err := r.active()
+	if err != nil {
+		return nil, err
+	}
+	return ws.Execute(ctx, body)
+}

@@ -2,8 +2,10 @@ package orchestration
 
 import (
 	"context"
+	"errors"
 	"functiond/pkg/orchestration/pool"
 	"log"
+	"sync"
 	"time"
 )
 
@@ -24,6 +26,7 @@ type WorkerSet struct {
 	name string
 	ctx  context.Context
 	opts *WorkerSetOptions
+	mu   sync.RWMutex
 	pool *pool.Pool[Worker]
 }
 
@@ -31,12 +34,27 @@ func (r *WorkerSet) Name() string {
 	return r.name
 }
 
-func (r *WorkerSet) Start() error {
+func (r *WorkerSet) Start(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.pool.Drain(ctx); err != nil && !errors.Is(err, pool.ErrPoolClosed) {
+		return err
+	}
+
+	r.pool = pool.NewPool(
+		r.opts.concurrency,
+		r.opts.workerFactory,
+		r.opts.downscaleTimeout,
+	)
+
 	return nil
 }
 
 func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, error) {
-	l, err := r.pool.Aquire(ctx)
+	r.mu.RLock()
+	p := r.pool
+	r.mu.RUnlock()
+	l, err := p.Aquire(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +81,8 @@ func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, e
 }
 
 func (r *WorkerSet) Shutdown(ctx context.Context) error {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return r.pool.Drain(ctx)
 }
 

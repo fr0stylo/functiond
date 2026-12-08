@@ -9,10 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"functiond/pkg/orchestration"
+	"functiond/pkg/deployment"
+	"functiond/pkg/execution"
+	"functiond/pkg/manager"
 )
 
-func rollover(ctx context.Context, dir string, deployment *orchestration.Deployment, caller orchestration.Executor, draining <-chan struct{}) error {
+func rollover(ctx context.Context, dir string, deployment *deployment.Deployment, caller execution.Executor, draining <-chan struct{}) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer tasks.Wait()
@@ -78,7 +80,7 @@ func waitForHeldCommand(ctx context.Context, dir string, held <-chan error) erro
 
 // Notify the scenario when activation has published v2 and begins draining v1.
 type observedRevision struct {
-	orchestration.WorkersSet
+	manager.WorkersSet
 	draining chan struct{}
 	once     sync.Once
 }

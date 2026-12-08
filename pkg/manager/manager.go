@@ -1,7 +1,8 @@
-package orchestration
+package manager
 
 import (
 	"context"
+	"functiond/pkg/execution"
 	"sync"
 )
 
@@ -12,7 +13,7 @@ type WorkersSet interface {
 }
 
 type Executor interface {
-	Execute(ctx context.Context, body []byte) (*ExecResult, error)
+	Execute(ctx context.Context, body []byte) (*execution.Result, error)
 }
 
 type WorkerSetManager struct {

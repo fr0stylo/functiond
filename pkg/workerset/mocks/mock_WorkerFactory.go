@@ -4,7 +4,7 @@ package mocks
 
 import (
 	context "context"
-	orchestration "functiond/pkg/orchestration"
+	runtime "functiond/pkg/runtime"
 
 	mock "github.com/stretchr/testify/mock"
 )
@@ -23,23 +23,23 @@ func (_m *MockWorkerFactory) EXPECT() *MockWorkerFactory_Expecter {
 }
 
 // Create provides a mock function with given fields: ctx, name
-func (_m *MockWorkerFactory) Create(ctx context.Context, name string) (orchestration.Worker, error) {
+func (_m *MockWorkerFactory) Create(ctx context.Context, name string) (runtime.Worker, error) {
 	ret := _m.Called(ctx, name)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
 	}
 
-	var r0 orchestration.Worker
+	var r0 runtime.Worker
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (orchestration.Worker, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) (runtime.Worker, error)); ok {
 		return rf(ctx, name)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) orchestration.Worker); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) runtime.Worker); ok {
 		r0 = rf(ctx, name)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(orchestration.Worker)
+			r0 = ret.Get(0).(runtime.Worker)
 		}
 	}
 
@@ -71,12 +71,12 @@ func (_c *MockWorkerFactory_Create_Call) Run(run func(ctx context.Context, name 
 	return _c
 }
 
-func (_c *MockWorkerFactory_Create_Call) Return(_a0 orchestration.Worker, _a1 error) *MockWorkerFactory_Create_Call {
+func (_c *MockWorkerFactory_Create_Call) Return(_a0 runtime.Worker, _a1 error) *MockWorkerFactory_Create_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockWorkerFactory_Create_Call) RunAndReturn(run func(context.Context, string) (orchestration.Worker, error)) *MockWorkerFactory_Create_Call {
+func (_c *MockWorkerFactory_Create_Call) RunAndReturn(run func(context.Context, string) (runtime.Worker, error)) *MockWorkerFactory_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }

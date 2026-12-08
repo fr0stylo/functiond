@@ -7,13 +7,14 @@ import (
 	"os/exec"
 	"time"
 
-	"functiond/pkg/orchestration"
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/execution"
+	orchestration "functiond/pkg/manager"
+	"functiond/pkg/pool"
 )
 
 const revisionCommand = `printf '%s' "$REVISION"`
 
-func expectOutput(ctx context.Context, caller orchestration.Executor, command, want string) error {
+func expectOutput(ctx context.Context, caller execution.Executor, command, want string) error {
 	result, err := caller.Execute(ctx, []byte(command))
 	if err != nil {
 		return err

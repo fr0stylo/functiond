@@ -1,12 +1,19 @@
-package orchestration
+package deployment
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/execution"
+	"functiond/pkg/pool"
 	"sync"
 )
+
+type WorkersSet interface {
+	execution.Executor
+	Start(context.Context) error
+	Shutdown(context.Context) error
+}
 
 var (
 	ErrDeploymentNoRevision         = errors.New("deployment have no revision")
@@ -95,7 +102,7 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (r *Deployment) Execute(ctx context.Context, body []byte) (*ExecResult, error) {
+func (r *Deployment) Execute(ctx context.Context, body []byte) (*execution.Result, error) {
 	ws, err := r.active()
 	if err != nil {
 		return nil, err

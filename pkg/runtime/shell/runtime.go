@@ -10,7 +10,8 @@ import (
 	"sync"
 	"syscall"
 
-	"functiond/pkg/orchestration"
+	"functiond/pkg/execution"
+	"functiond/pkg/runtime"
 )
 
 // Shell runs each payload as a separate shell command.
@@ -24,7 +25,7 @@ type Shell struct {
 	started bool
 }
 
-var _ orchestration.Worker = (*Shell)(nil)
+var _ runtime.Worker = (*Shell)(nil)
 
 func (worker *Shell) Name() string { return worker.name }
 
@@ -54,7 +55,7 @@ func (worker *Shell) Start(ctx context.Context) error {
 	return nil
 }
 
-func (worker *Shell) Execute(ctx context.Context, payload []byte) (*orchestration.ExecResult, error) {
+func (worker *Shell) Execute(ctx context.Context, payload []byte) (*execution.Result, error) {
 	worker.mu.Lock()
 	started := worker.started
 	worker.mu.Unlock()
@@ -84,12 +85,12 @@ func (worker *Shell) Execute(ctx context.Context, payload []byte) (*orchestratio
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return &orchestration.ExecResult{
+		return &execution.Result{
 			Result: output,
 			Err:    fmt.Errorf("run shell payload: %w", err),
 		}, nil
 	}
-	return &orchestration.ExecResult{Result: output}, nil
+	return &execution.Result{Result: output}, nil
 }
 
 func (worker *Shell) Stop(ctx context.Context) error {

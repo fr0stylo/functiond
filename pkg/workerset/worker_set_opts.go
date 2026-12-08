@@ -1,7 +1,8 @@
-package orchestration
+package workerset
 
 import (
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/pool"
+	"functiond/pkg/runtime"
 	"time"
 )
 
@@ -14,7 +15,7 @@ type WorkerSetOptions struct {
 	concurrency      int
 	downscaleTimeout time.Duration
 	workerOpts       WorkerOpts
-	workerFactory    pool.PoolFactory[Worker]
+	workerFactory    pool.PoolFactory[runtime.Worker]
 }
 
 var defaultWSOptions = WorkerSetOptions{

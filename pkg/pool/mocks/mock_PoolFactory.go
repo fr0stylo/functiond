@@ -4,7 +4,7 @@ package mocks
 
 import (
 	context "context"
-	pool "functiond/pkg/orchestration/pool"
+	pool "functiond/pkg/pool"
 
 	mock "github.com/stretchr/testify/mock"
 )

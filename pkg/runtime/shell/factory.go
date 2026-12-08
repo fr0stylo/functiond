@@ -2,7 +2,7 @@ package shell
 
 import (
 	"context"
-	"functiond/pkg/orchestration"
+	"functiond/pkg/runtime"
 	"sync/atomic"
 )
 
@@ -48,7 +48,7 @@ func WithEnv(env ...string) Option {
 }
 
 // Create constructs and starts a worker. It implements pool.PoolFactory.
-func (factory *Factory) Create(ctx context.Context, name string) (orchestration.Worker, error) {
+func (factory *Factory) Create(ctx context.Context, name string) (runtime.Worker, error) {
 	worker := &Shell{
 		name:  name,
 		shell: factory.shell,

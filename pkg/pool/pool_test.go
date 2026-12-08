@@ -7,8 +7,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"functiond/pkg/orchestration/pool"
-	"functiond/pkg/orchestration/pool/mocks"
+	"functiond/pkg/pool"
+	"functiond/pkg/pool/mocks"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

@@ -1,4 +1,4 @@
-package orchestration_test
+package deployment_test
 
 import (
 	"context"
@@ -7,33 +7,34 @@ import (
 	"testing"
 	"time"
 
-	"functiond/pkg/orchestration"
-	"functiond/pkg/orchestration/mocks"
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/deployment"
+	"functiond/pkg/deployment/mocks"
+	"functiond/pkg/execution"
+	"functiond/pkg/pool"
 
 	"github.com/stretchr/testify/require"
 )
 
 func TestDeploymentRequiresActiveRevision(t *testing.T) {
 	ctx := t.Context()
-	d := orchestration.NewDeployment()
+	d := deployment.NewDeployment()
 	require.NoError(t, d.Start(ctx))
 	require.NoError(t, d.Shutdown(ctx))
-	require.ErrorIs(t, d.Activate(ctx, 1), orchestration.ErrDeploymentNoRevision)
+	require.ErrorIs(t, d.Activate(ctx, 1), deployment.ErrDeploymentNoRevision)
 
 	ws := mocks.NewMockWorkersSet(t)
 	d.Register(ws)
 	for _, revision := range []int{-1, 0, 2} {
-		require.ErrorIs(t, d.Activate(ctx, revision), orchestration.ErrDeploymentNoRevision)
+		require.ErrorIs(t, d.Activate(ctx, revision), deployment.ErrDeploymentNoRevision)
 	}
 	result, err := d.Execute(ctx, []byte("request"))
-	require.ErrorIs(t, err, orchestration.ErrDeploymentNoRevision)
+	require.ErrorIs(t, err, deployment.ErrDeploymentNoRevision)
 	require.Nil(t, result)
 }
 
 func TestDeploymentFailedStartKeepsPreviousRevision(t *testing.T) {
 	ctx := t.Context()
-	d := orchestration.NewDeployment()
+	d := deployment.NewDeployment()
 	v1, v2 := mocks.NewMockWorkersSet(t), mocks.NewMockWorkersSet(t)
 	d.Register(v1)
 	d.Register(v2)
@@ -43,11 +44,11 @@ func TestDeploymentFailedStartKeepsPreviousRevision(t *testing.T) {
 	startErr := errors.New("worker startup failed")
 	v2.EXPECT().Start(ctx).Return(startErr).Once()
 	err := d.Activate(ctx, 2)
-	require.ErrorIs(t, err, orchestration.ErrorDeploymentFailed)
+	require.ErrorIs(t, err, deployment.ErrorDeploymentFailed)
 	require.ErrorIs(t, err, startErr)
 
 	body := []byte("request")
-	want := &orchestration.ExecResult{Result: []byte("v1")}
+	want := &execution.Result{Result: []byte("v1")}
 	v1.EXPECT().Execute(ctx, body).Return(want, nil).Once()
 	got, err := d.Execute(ctx, body)
 	require.NoError(t, err)
@@ -58,7 +59,7 @@ func TestDeploymentRoutesToNewRevisionDuringDrain(t *testing.T) {
 	// Bound the drain so a regression that holds the routing lock fails promptly.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	d := orchestration.NewDeployment()
+	d := deployment.NewDeployment()
 	v1, v2 := mocks.NewMockWorkersSet(t), mocks.NewMockWorkersSet(t)
 	d.Register(v1)
 	d.Register(v2)
@@ -78,7 +79,7 @@ func TestDeploymentRoutesToNewRevisionDuringDrain(t *testing.T) {
 	}).Once()
 	v2.EXPECT().Start(ctx).Return(nil).Once()
 	body := []byte("request")
-	want := &orchestration.ExecResult{Result: []byte("v2")}
+	want := &execution.Result{Result: []byte("v2")}
 	v2.EXPECT().Execute(ctx, body).Return(want, nil).Once()
 
 	done := make(chan struct{})
@@ -106,7 +107,7 @@ func TestDeploymentRoutesToNewRevisionDuringDrain(t *testing.T) {
 
 func TestDeploymentDrainFailureKeepsNewRevision(t *testing.T) {
 	ctx := t.Context()
-	d := orchestration.NewDeployment()
+	d := deployment.NewDeployment()
 	v1, v2 := mocks.NewMockWorkersSet(t), mocks.NewMockWorkersSet(t)
 	d.Register(v1)
 	d.Register(v2)
@@ -117,7 +118,7 @@ func TestDeploymentDrainFailureKeepsNewRevision(t *testing.T) {
 	v2.EXPECT().Start(ctx).Return(nil).Once()
 	v1.EXPECT().Shutdown(ctx).Return(drainErr).Once()
 	err := d.Activate(ctx, 2)
-	require.ErrorIs(t, err, orchestration.ErrorDeploymentDrainFailed)
+	require.ErrorIs(t, err, deployment.ErrorDeploymentDrainFailed)
 	require.ErrorIs(t, err, drainErr)
 
 	body := []byte("request")
@@ -129,7 +130,7 @@ func TestDeploymentDrainFailureKeepsNewRevision(t *testing.T) {
 
 func TestDeploymentShutdownVisitsAllRevisions(t *testing.T) {
 	ctx := t.Context()
-	d := orchestration.NewDeployment()
+	d := deployment.NewDeployment()
 	active := mocks.NewMockWorkersSet(t)
 	d.Register(active)
 	active.EXPECT().Start(ctx).Return(nil).Once()

@@ -6,12 +6,15 @@ mockname: "Mock{{.InterfaceName}}"
 outpkg: mocks
 dir: "{{.InterfaceDir}}/mocks"
 packages:
-  functiond/pkg/orchestration:
+  functiond/pkg/deployment:
     config:
       all: true
-  functiond/pkg/orchestration/pool:
+  functiond/pkg/pool:
     config:
       all: true
-  functiond/pkg/runner/worker:
+  functiond/pkg/workerset:
+    config:
+      all: true
+  functiond/pkg/manager:
     config:
       all: true

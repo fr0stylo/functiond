@@ -8,8 +8,10 @@ import (
 	"os"
 	"time"
 
-	"functiond/pkg/orchestration"
+	"functiond/pkg/deployment"
+	"functiond/pkg/manager"
 	"functiond/pkg/runtime/shell"
+	"functiond/pkg/workerset"
 )
 
 func run(ctx context.Context) error {
@@ -18,7 +20,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	manager := orchestration.NewManager()
+	manager := manager.NewManager()
 	defer manager.Close()
 
 	v1, err := newRevision(ctx, dir, "v1", 10*time.Second)
@@ -31,7 +33,7 @@ func run(ctx context.Context) error {
 	}
 
 	draining := make(chan struct{})
-	deployment := orchestration.NewDeployment()
+	deployment := deployment.NewDeployment()
 	deployment.Register(&observedRevision{WorkersSet: v1, draining: draining})
 	deployment.Register(v2)
 	manager.Register(ctx, "test", deployment)
@@ -58,12 +60,12 @@ func run(ctx context.Context) error {
 	return checkShutdown(ctx, manager, caller)
 }
 
-func newRevision(ctx context.Context, dir, name string, timeout time.Duration) (*orchestration.WorkerSet, error) {
+func newRevision(ctx context.Context, dir, name string, timeout time.Duration) (deployment.WorkersSet, error) {
 	factory := shell.NewFactory(shell.WithEnv("REVISION="+name), shell.WithDir(dir))
-	ws, err := orchestration.NewWorkerSet(ctx,
-		orchestration.WithConcurency(1),
-		orchestration.WithTimeout(timeout),
-		orchestration.WithWorkerFactory(factory),
+	ws, err := workerset.NewWorkerSet(ctx,
+		workerset.WithConcurency(1),
+		workerset.WithTimeout(timeout),
+		workerset.WithWorkerFactory(factory),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create %s: %w", name, err)

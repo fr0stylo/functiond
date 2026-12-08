@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/pool"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -1,21 +1,20 @@
-package orchestration
+package workerset
 
 import (
 	"context"
 	"errors"
-	"functiond/pkg/orchestration/pool"
+	"functiond/pkg/execution"
+	"functiond/pkg/pool"
+	"functiond/pkg/runtime"
 	"log"
+
 	"sync"
 	"time"
 )
 
-type Worker interface {
-	Name() string
-	Execute(ctx context.Context, payload []byte) (*ExecResult, error)
-	Stop(ctx context.Context) error
-}
+type Opts[T any] func(opts *T)
 
-type WorkerFactory pool.PoolFactory[Worker]
+type WorkerFactory pool.PoolFactory[runtime.Worker]
 
 type ExecResult struct {
 	Err    error
@@ -27,7 +26,7 @@ type WorkerSet struct {
 	ctx  context.Context
 	opts *WorkerSetOptions
 	mu   sync.RWMutex
-	pool *pool.Pool[Worker]
+	pool *pool.Pool[runtime.Worker]
 }
 
 func (r *WorkerSet) Name() string {
@@ -59,7 +58,7 @@ func (r *WorkerSet) Start(ctx context.Context) error {
 	return nil
 }
 
-func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, error) {
+func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*execution.Result, error) {
 	r.mu.RLock()
 	p := r.pool
 	r.mu.RUnlock()
@@ -73,7 +72,7 @@ func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, e
 	t := time.Now()
 	b, err := l.Value()
 	if err != nil {
-		return &ExecResult{Err: err}, err
+		return &execution.Result{Err: err}, err
 	}
 	key, _ := l.Key()
 	resp, err := b.Execute(timeoutCtx, payload)
@@ -81,7 +80,7 @@ func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*ExecResult, e
 	if err != nil {
 		log.Printf("[%s] timeout period elapsed %s", key, time.Since(t))
 
-		return &ExecResult{Err: err}, err
+		return &execution.Result{Err: err}, err
 	}
 
 	log.Printf("[%s][%s] %s", key, time.Since(t), resp)

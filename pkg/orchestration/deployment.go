@@ -3,6 +3,7 @@ package orchestration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"functiond/pkg/orchestration/pool"
 	"sync"
 )
@@ -80,14 +81,18 @@ func (r *Deployment) active() (WorkersSet, error) {
 
 func (r *Deployment) Shutdown(ctx context.Context) error {
 	r.lifecycle.Lock()
+	r.m.Lock()
 	defer r.lifecycle.Unlock()
-	for _, ws := range r.revisions {
+	defer r.m.Unlock()
+
+	var errs []error
+	for i, ws := range r.revisions {
 		if err := ws.Shutdown(ctx); err != nil && !errors.Is(err, pool.ErrPoolClosed) {
-			return err
+			errs = append(errs, fmt.Errorf("revision %d failed to shutdown with error: %s", i, err))
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func (r *Deployment) Execute(ctx context.Context, body []byte) (*ExecResult, error) {

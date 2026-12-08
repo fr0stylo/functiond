@@ -88,7 +88,7 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 	var errs []error
 	for i, ws := range r.revisions {
 		if err := ws.Shutdown(ctx); err != nil && !errors.Is(err, pool.ErrPoolClosed) {
-			errs = append(errs, fmt.Errorf("revision %d failed to shutdown with error: %s", i, err))
+			errs = append(errs, fmt.Errorf("revision %d failed: %s", i+1, err))
 		}
 	}
 

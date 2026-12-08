@@ -37,6 +37,15 @@ func (r *WorkerSet) Name() string {
 func (r *WorkerSet) Start(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if r.pool.IsOpen() {
+		return nil
+	}
+
 	if err := r.pool.Drain(ctx); err != nil && !errors.Is(err, pool.ErrPoolClosed) {
 		return err
 	}

@@ -87,12 +87,7 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 		}
 	}
 
-	ws, err := r.active()
-	if err != nil {
-		return err
-	}
-
-	return ws.Shutdown(ctx)
+	return nil
 }
 
 func (r *Deployment) Execute(ctx context.Context, body []byte) (*ExecResult, error) {

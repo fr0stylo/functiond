@@ -2,13 +2,14 @@ package manager
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"functiond/pkg/execution"
 	"sync"
 )
 
 type WorkersSet interface {
 	Executor
-	Start(context.Context) error
 	Shutdown(context.Context) error
 }
 
@@ -16,39 +17,92 @@ type Executor interface {
 	Execute(ctx context.Context, body []byte) (*execution.Result, error)
 }
 
+type Entry struct {
+	item    WorkersSet
+	closing bool
+}
+
 type WorkerSetManager struct {
-	w sync.Map
+	m         *sync.RWMutex
+	lifecycle *sync.Mutex
+	entities  map[string]*Entry
 }
 
 func NewManager() *WorkerSetManager {
 	return &WorkerSetManager{
-		w: sync.Map{},
+		m:         &sync.RWMutex{},
+		lifecycle: &sync.Mutex{},
+		entities:  map[string]*Entry{},
 	}
 }
 
-func (r *WorkerSetManager) Register(ctx context.Context, name string, ws WorkersSet) {
-	r.w.Store(name, ws)
+var (
+	ErrorDeploymentNameAlreadyExists = errors.New("deployment already exists")
+	ErrorDeploymentNotExists         = errors.New("deployment doesn't exist")
+	ErrorDeploymentIsClosing         = errors.New("deployment is closing")
+)
+
+func (r *WorkerSetManager) Register(ctx context.Context, name string, ws WorkersSet) error {
+	r.lifecycle.Lock()
+	defer r.lifecycle.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if r.entities[name] != nil {
+		return ErrorDeploymentNameAlreadyExists
+	}
+
+	r.entities[name] = &Entry{
+		item:    ws,
+		closing: false,
+	}
+
+	return nil
 }
 
-func (r *WorkerSetManager) RetrieveWorker(name string) Executor {
-	e, ok := r.w.Load(name)
+func (r *WorkerSetManager) RetrieveWorker(name string) (Executor, error) {
+	r.m.RLock()
+	defer r.m.RUnlock()
+
+	e, ok := r.entities[name]
 	if !ok {
-		return nil
+		return nil, ErrorDeploymentNotExists
 	}
-	return e.(Executor)
+
+	if e.closing {
+		return nil, ErrorDeploymentIsClosing
+	}
+
+	return e.item, nil
 }
 
-func (r *WorkerSetManager) Deregister(name string) {
-	w, ok := r.w.LoadAndDelete(name)
-	if ok {
-		w.(WorkersSet).Shutdown(context.TODO())
+func (r *WorkerSetManager) Deregister(ctx context.Context, name string) error {
+	r.lifecycle.Lock()
+
+	r.m.Lock()
+	w, ok := r.entities[name]
+	if ok && !w.closing {
+		w.closing = true
+		r.m.Unlock()
+		r.lifecycle.Unlock()
+
+		return w.item.Shutdown(ctx)
 	}
+	r.m.Unlock()
+	r.lifecycle.Unlock()
+
+	return nil
 }
 
-func (r *WorkerSetManager) Close() {
-	r.w.Range(func(key, value any) bool {
-		value.(WorkersSet).Shutdown(context.TODO())
-		return true
-	})
-	r.w.Clear()
+func (r *WorkerSetManager) Close(ctx context.Context) error {
+	var err []error
+	for k, _ := range r.entities {
+		e := r.Deregister(ctx, k)
+		if e != nil {
+			err = append(err, fmt.Errorf("failure closing %s: %w", k, e))
+		}
+	}
+
+	return errors.Join(err...)
 }

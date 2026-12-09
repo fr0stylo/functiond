@@ -72,8 +72,8 @@ func expectExit(ctx context.Context, caller orchestration.Executor, command stri
 }
 
 func checkShutdown(ctx context.Context, manager *orchestration.WorkerSetManager, caller orchestration.Executor) error {
-	manager.Deregister("test")
-	if manager.RetrieveWorker("test") != nil {
+	manager.Deregister(ctx, "test")
+	if _, err := manager.RetrieveWorker("test"); err != nil {
 		return errors.New("test executor still registered after shutdown")
 	}
 	if _, err := caller.Execute(ctx, []byte(revisionCommand)); !errors.Is(err, pool.ErrPoolClosed) {

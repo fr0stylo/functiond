@@ -85,6 +85,10 @@ type observedRevision struct {
 	once     sync.Once
 }
 
+func (r *observedRevision) Start(ctx context.Context) error {
+	return nil
+}
+
 func (r *observedRevision) Shutdown(ctx context.Context) error {
 	r.once.Do(func() { close(r.draining) })
 	return r.WorkersSet.Shutdown(ctx)

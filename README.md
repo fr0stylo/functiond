@@ -1,6 +1,6 @@
 # functiond
 
-Functiond is an early Go implementation of a worker pool for function execution. Its core packages provide worker orchestration, resource pooling, and a local shell worker used to exercise the pool. The project is focused on the pool and orchestration layer. It does not currently provide an HTTP service or a deployment API.
+Functiond is a Go library for running functions on pooled workers. Its deployment API registers worker sets as revisions and routes each call to the active revision. The example runner uses local shell workers and runs entirely on the host without opening a network port.
 
 ## Requirements
 
@@ -11,20 +11,22 @@ The shell worker runs commands on the host as the current user. It does not isol
 
 ## Build and run
 
-Build the example executable and run it with:
+Run the example rollout from the repository root.
+
+```sh
+go run ./...
+```
+
+The runner registers two revisions with one worker slot each. It activates v1 and holds a request open to verify that a second request times out waiting for the worker. It then activates v2 and checks that v2 serves a new call while the original v1 request finishes. Finally, it checks that v2 recovers from a failed shell command and an execution timeout, then deregisters the deployment and verifies shutdown.
+
+A successful run ends with `rollout passed`. A failed check exits with a nonzero status. To build and run the same example as a binary, run the following commands.
 
 ```sh
 make build
 ./bin/functiond
 ```
 
-The example creates a worker set with a concurrency limit of 50, runs ten sample shell commands, waits for them to finish, and then stays alive for 30 seconds. It does not start a server or listen on a network port.
-
-To build directly with Go:
-
-```sh
-go build -o bin/functiond ./cmd/runner
-```
+You can also build directly with `go build -o bin/functiond ./cmd/runner`.
 
 ## Development
 
@@ -40,13 +42,16 @@ make clean      # Remove bin/
 ## Project structure
 
 ```text
-cmd/runner/              Example program using the shell worker
-pkg/orchestration/       Worker interfaces, manager, worker set, and pool
+cmd/runner/              Local rollout scenario
+pkg/deployment/          Revision registration, activation, routing, and shutdown
+pkg/execution/           Execution interface and result type
+pkg/manager/             Named worker set registration and lookup
+pkg/workerset/           Worker set lifecycle and per-request worker acquisition
+pkg/pool/                Bounded resource pool and leases
+pkg/runtime/             Worker interface
 pkg/runtime/shell/       Local shell worker implementation
-pkg/utils/               Shared synchronization utilities
+pkg/utils/               Shared synchronization and string utilities
 ```
-
-The pool and orchestration packages are the main implementation. The shell runtime provides a concrete worker for local development and exercising worker creation, execution, and cleanup.
 
 ## Current scope
 

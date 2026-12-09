@@ -21,7 +21,7 @@ func run(ctx context.Context) error {
 	}
 	defer os.RemoveAll(dir)
 	manager := manager.NewManager()
-	defer manager.Close()
+	defer manager.Close(ctx)
 
 	v1, err := newRevision(ctx, dir, "v1", 10*time.Second)
 	if err != nil {
@@ -40,7 +40,7 @@ func run(ctx context.Context) error {
 	if err := deployment.Activate(ctx, 1); err != nil {
 		return fmt.Errorf("activate v1: %w", err)
 	}
-	caller := manager.RetrieveWorker("test")
+	caller, err := manager.RetrieveWorker("test")
 	if caller == nil {
 		return errors.New("test executor missing after registration")
 	}

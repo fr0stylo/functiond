@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"functiond/pkg/execution"
+	"functiond/pkg/manager"
 	orchestration "functiond/pkg/manager"
 	"functiond/pkg/pool"
 )
@@ -71,10 +72,15 @@ func expectExit(ctx context.Context, caller orchestration.Executor, command stri
 	return nil
 }
 
-func checkShutdown(ctx context.Context, manager *orchestration.WorkerSetManager, caller orchestration.Executor) error {
-	manager.Deregister(ctx, "test")
-	if _, err := manager.RetrieveWorker("test"); err != nil {
-		return errors.New("test executor still registered after shutdown")
+func checkShutdown(ctx context.Context, m *orchestration.WorkerSetManager, caller orchestration.Executor) error {
+	m.Deregister(ctx, "test")
+
+	_, err := m.RetrieveWorker("test")
+
+	if !errors.Is(err, manager.ErrorDeploymentNotExists) {
+		return fmt.Errorf(
+			"expected deregistered deployment, got %v", err,
+		)
 	}
 	if _, err := caller.Execute(ctx, []byte(revisionCommand)); !errors.Is(err, pool.ErrPoolClosed) {
 		return fmt.Errorf("saved executor after shutdown: want closed pool, got %v", err)

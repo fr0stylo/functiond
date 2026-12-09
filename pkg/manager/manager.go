@@ -87,7 +87,13 @@ func (r *WorkerSetManager) Deregister(ctx context.Context, name string) error {
 		r.m.Unlock()
 		r.lifecycle.Unlock()
 
-		return w.item.Shutdown(ctx)
+		if err := w.item.Shutdown(ctx); err != nil {
+			return err
+		}
+
+		r.lifecycle.Lock()
+		r.m.Lock()
+		delete(r.entities, name)
 	}
 	r.m.Unlock()
 	r.lifecycle.Unlock()

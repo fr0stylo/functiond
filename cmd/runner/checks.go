@@ -9,7 +9,6 @@ import (
 
 	"functiond/pkg/execution"
 	"functiond/pkg/manager"
-	orchestration "functiond/pkg/manager"
 	"functiond/pkg/pool"
 )
 
@@ -32,7 +31,7 @@ func expectOutput(ctx context.Context, caller execution.Executor, command, want 
 	return nil
 }
 
-func checkSaturation(ctx context.Context, caller orchestration.Executor) error {
+func checkSaturation(ctx context.Context, caller execution.Executor) error {
 	waitCtx, stopWaiting := context.WithTimeout(ctx, 100*time.Millisecond)
 	_, err := caller.Execute(waitCtx, []byte(revisionCommand))
 	stopWaiting()
@@ -43,7 +42,7 @@ func checkSaturation(ctx context.Context, caller orchestration.Executor) error {
 	return nil
 }
 
-func checkRecovery(ctx context.Context, caller orchestration.Executor) error {
+func checkRecovery(ctx context.Context, caller execution.Executor) error {
 	if err := expectExit(ctx, caller, "printf failed; exit 7", 7, "failed"); err != nil {
 		return err
 	}
@@ -60,7 +59,7 @@ func checkRecovery(ctx context.Context, caller orchestration.Executor) error {
 	return expectOutput(ctx, caller, revisionCommand, "v2")
 }
 
-func expectExit(ctx context.Context, caller orchestration.Executor, command string, code int, output string) error {
+func expectExit(ctx context.Context, caller execution.Executor, command string, code int, output string) error {
 	result, err := caller.Execute(ctx, []byte(command))
 	if err != nil {
 		return err
@@ -72,7 +71,7 @@ func expectExit(ctx context.Context, caller orchestration.Executor, command stri
 	return nil
 }
 
-func checkShutdown(ctx context.Context, m *orchestration.WorkerSetManager, caller orchestration.Executor) error {
+func checkShutdown(ctx context.Context, m *manager.WorkerSetManager, caller execution.Executor) error {
 	m.Deregister(ctx, "test")
 
 	_, err := m.RetrieveWorker("test")

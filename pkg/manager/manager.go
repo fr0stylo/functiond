@@ -9,12 +9,8 @@ import (
 )
 
 type WorkersSet interface {
-	Executor
+	execution.Executor
 	Shutdown(context.Context) error
-}
-
-type Executor interface {
-	Execute(ctx context.Context, body []byte) (*execution.Result, error)
 }
 
 type Entry struct {
@@ -65,7 +61,7 @@ func (r *WorkerSetManager) Register(ctx context.Context, name string, ws Workers
 	return nil
 }
 
-func (r *WorkerSetManager) RetrieveWorker(name string) (Executor, error) {
+func (r *WorkerSetManager) RetrieveWorker(name string) (execution.Executor, error) {
 	r.m.RLock()
 	defer r.m.RUnlock()
 	if r.closing {

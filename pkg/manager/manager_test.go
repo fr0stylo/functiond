@@ -92,12 +92,44 @@ func TestCloseShutsDownEveryEntryAndJoinsFailures(t *testing.T) {
 	require.ErrorIs(t, err, secondErr)
 	require.ErrorContains(t, err, "api")
 	require.ErrorContains(t, err, "jobs")
-	for _, name := range []string{"api", "jobs"} {
+	for _, name := range []string{"api", "jobs", "events"} {
 		got, err := m.RetrieveWorker(name)
 		require.ErrorIs(t, err, manager.ErrorDeploymentIsClosing)
 		require.Nil(t, got)
 	}
-	got, err := m.RetrieveWorker("events")
-	require.ErrorIs(t, err, manager.ErrorDeploymentNotExists)
-	require.Nil(t, got)
+}
+
+func TestCloseRejectsRegistrationAndLookupDuringShutdown(t *testing.T) {
+	ctx := t.Context()
+	m := manager.NewManager()
+	ws := mocks.NewMockWorkersSet(t)
+	require.NoError(t, m.Register(ctx, "api", ws))
+	ws.EXPECT().Shutdown(ctx).Run(func(context.Context) {
+		got, err := m.RetrieveWorker("unknown")
+		require.ErrorIs(t, err, manager.ErrorDeploymentIsClosing)
+		require.Nil(t, got)
+		require.ErrorIs(t, m.Register(ctx, "new", ws), manager.ErrorDeploymentIsClosing)
+	}).Return(nil).Once()
+
+	require.NoError(t, m.Close(ctx))
+	require.ErrorIs(t, m.Register(ctx, "new", ws), manager.ErrorDeploymentIsClosing)
+}
+
+func TestRepeatedCloseReturnsWithoutBlockingLaterLookups(t *testing.T) {
+	m := manager.NewManager()
+	ctx := t.Context()
+	require.NoError(t, m.Close(ctx))
+	require.ErrorIs(t, m.Close(ctx), manager.ErrorDeploymentIsClosing)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.RetrieveWorker("unknown")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, manager.ErrorDeploymentIsClosing)
+	case <-time.After(time.Second):
+		t.Fatal("lookup blocked after repeated Close")
+	}
 }

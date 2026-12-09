@@ -26,6 +26,7 @@ type WorkerSetManager struct {
 	m         *sync.RWMutex
 	lifecycle *sync.Mutex
 	entities  map[string]*Entry
+	closing   bool
 }
 
 func NewManager() *WorkerSetManager {
@@ -48,6 +49,9 @@ func (r *WorkerSetManager) Register(ctx context.Context, name string, ws Workers
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if r.closing {
+		return ErrorDeploymentIsClosing
+	}
 
 	if r.entities[name] != nil {
 		return ErrorDeploymentNameAlreadyExists
@@ -64,6 +68,9 @@ func (r *WorkerSetManager) Register(ctx context.Context, name string, ws Workers
 func (r *WorkerSetManager) RetrieveWorker(name string) (Executor, error) {
 	r.m.RLock()
 	defer r.m.RUnlock()
+	if r.closing {
+		return nil, ErrorDeploymentIsClosing
+	}
 
 	e, ok := r.entities[name]
 	if !ok {
@@ -102,6 +109,20 @@ func (r *WorkerSetManager) Deregister(ctx context.Context, name string) error {
 }
 
 func (r *WorkerSetManager) Close(ctx context.Context) error {
+	r.lifecycle.Lock()
+	r.m.Lock()
+
+	if r.closing {
+		r.m.Unlock()
+		r.lifecycle.Unlock()
+		return ErrorDeploymentIsClosing
+	}
+
+	r.closing = true
+
+	r.m.Unlock()
+	r.lifecycle.Unlock()
+
 	var err []error
 	for k, _ := range r.entities {
 		e := r.Deregister(ctx, k)

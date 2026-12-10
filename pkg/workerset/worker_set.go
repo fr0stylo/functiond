@@ -6,20 +6,13 @@ import (
 	"functiond/pkg/execution"
 	"functiond/pkg/pool"
 	"functiond/pkg/runtime"
-	"log"
 
 	"sync"
-	"time"
 )
 
 type Opts[T any] func(opts *T)
 
 type WorkerFactory pool.PoolFactory[runtime.Worker]
-
-type ExecResult struct {
-	Err    error
-	Result []byte
-}
 
 type WorkerSet struct {
 	name string
@@ -69,23 +62,15 @@ func (r *WorkerSet) Execute(ctx context.Context, payload *execution.Request) (*e
 	timeoutCtx, cancel := context.WithTimeout(ctx, r.opts.execTimeout)
 	defer cancel()
 
-	t := time.Now()
 	b, err := l.Value()
 	if err != nil {
-		return &execution.Result{Err: err}, err
+		return payload.FormResult(nil, err), err
 	}
-	key, _ := l.Key()
+
 	resp, err := b.Execute(timeoutCtx, payload)
 	defer l.Release()
-	if err != nil {
-		log.Printf("[%s] timeout period elapsed %s", key, time.Since(t))
 
-		return &execution.Result{Err: err}, err
-	}
-
-	log.Printf("[%s][%s] %s", key, time.Since(t), resp)
-
-	return resp, nil
+	return resp, err
 }
 
 func (r *WorkerSet) Shutdown(ctx context.Context) error {

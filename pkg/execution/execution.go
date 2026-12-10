@@ -15,6 +15,7 @@ type Executor interface {
 
 type Request struct {
 	Id       string
+	Attempt  uint32
 	Metadata map[string]string
 	Body     []byte
 }
@@ -29,13 +30,14 @@ func FormRequest(payload []byte, rmf ...RequestMetadataFunc) (*Request, error) {
 	}
 	return &Request{
 		Id:       uid.String(),
+		Attempt:  0,
 		Metadata: md,
 		Body:     payload,
 	}, err
 }
 
-func (r *Request) FormResult(b []byte, err error) (*Result, error) {
-	return &Result{Id: r.Id, Err: err, Result: b}, err
+func (r *Request) FormResult(b []byte, err error) *Result {
+	return &Result{Id: r.Id, Err: err, Result: b}
 }
 
 type Result struct {

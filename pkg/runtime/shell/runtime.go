@@ -60,13 +60,13 @@ func (worker *Shell) Execute(ctx context.Context, payload *execution.Request) (*
 	started := worker.started
 	worker.mu.Unlock()
 	if !started {
-		return payload.FormResult(nil, fmt.Errorf("shell worker %q is not started", worker.name))
+		return nil, fmt.Errorf("shell worker %q is not started", worker.name)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if len(strings.TrimSpace(string(payload.Body))) == 0 {
-		return payload.FormResult(nil, fmt.Errorf("shell payload must not be empty"))
+		return nil, fmt.Errorf("shell payload must not be empty")
 	}
 
 	cmd := exec.CommandContext(ctx, worker.shell, "-c", string(payload.Body))
@@ -85,9 +85,10 @@ func (worker *Shell) Execute(ctx context.Context, payload *execution.Request) (*
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return payload.FormResult(output, fmt.Errorf("run shell payload: %w", err))
+		return payload.FormResult(output, fmt.Errorf("run shell payload: %w", err)), err
 	}
-	return payload.FormResult(output, err)
+
+	return payload.FormResult(output, nil), nil
 }
 
 func (worker *Shell) Stop(ctx context.Context) error {

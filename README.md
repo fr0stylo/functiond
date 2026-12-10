@@ -14,7 +14,7 @@ The shell worker runs commands on the host as the current user. It does not isol
 Run the example rollout from the repository root.
 
 ```sh
-go run ./...
+go run ./cmd/runner
 ```
 
 The runner registers two revisions with one worker slot each. It activates v1 and holds a request open to verify that a second request times out waiting for the worker. It then activates v2 and checks that v2 serves a new call while the original v1 request finishes. Finally, it checks that v2 recovers from a failed shell command and an execution timeout, then deregisters the deployment and verifies shutdown.
@@ -27,6 +27,25 @@ make build
 ```
 
 You can also build directly with `go build -o bin/functiond ./cmd/runner`.
+
+## Executing a request
+
+Once the manager has a deployment registered as `test` and a revision is active, create a reusable caller. This example uses the same logging middleware as the runner.
+
+```go
+caller := execution.NewExec(registry, "test", middleware.Logger(slog.Default()))
+req, err := execution.FormRequest([]byte("printf hello"))
+if err != nil {
+    return nil, err
+}
+return caller.Execute(ctx, req)
+```
+
+`FormRequest` assigns a UUIDv7 to each new request, including requests with identical payloads. `NewExec` builds the middleware chain once. With middleware A followed by B, a call enters A, enters B, then looks up the deployment by name. The deployment forwards the request to its active revision. On return, B finishes before A. The runner’s logger records the request ID and elapsed time so a caller can match an execution log to its request.
+
+The worker set waits for a lease under the caller’s context. Once it acquires a lease, it starts the execution timeout and releases the lease when the call returns. A failed shell command returns both an error and a result containing the original request ID, combined stdout and stderr, and a wrapped error in `Result.Err`. A failure to acquire a lease can return a nil result.
+
+After successful deregistration, the same caller’s next lookup returns `manager.ErrorDeploymentNotExists`. In that case, `Exec` returns the lookup error together with a result carrying the request ID.
 
 ## Development
 
@@ -44,7 +63,8 @@ make clean      # Remove bin/
 ```text
 cmd/runner/              Local rollout scenario
 pkg/deployment/          Revision registration, activation, routing, and shutdown
-pkg/execution/           Execution interface and result type
+pkg/execution/           Named execution wrapper, middleware chain, requests, and results
+pkg/middleware/          Request logging with slog
 pkg/manager/             Named worker set registration and lookup
 pkg/workerset/           Worker set lifecycle and per-request worker acquisition
 pkg/pool/                Bounded resource pool and leases

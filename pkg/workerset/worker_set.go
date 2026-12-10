@@ -59,6 +59,8 @@ func (r *WorkerSet) Execute(ctx context.Context, payload *execution.Request) (*e
 	if err != nil {
 		return nil, err
 	}
+	defer l.Release()
+
 	timeoutCtx, cancel := context.WithTimeout(ctx, r.opts.execTimeout)
 	defer cancel()
 
@@ -67,10 +69,7 @@ func (r *WorkerSet) Execute(ctx context.Context, payload *execution.Request) (*e
 		return payload.FormResult(nil, err), err
 	}
 
-	resp, err := b.Execute(timeoutCtx, payload)
-	defer l.Release()
-
-	return resp, err
+	return b.Execute(timeoutCtx, payload)
 }
 
 func (r *WorkerSet) Shutdown(ctx context.Context) error {

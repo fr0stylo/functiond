@@ -62,7 +62,7 @@ func TestExecMiddlewareOrder(t *testing.T) {
 	got, err := caller.Execute(ctx, req)
 	require.NoError(t, err)
 	require.Same(t, want, got)
-	require.Equal(t, []string{"enter second", "enter first", "worker", "leave first", "leave second"}, calls)
+	require.Equal(t, []string{"enter first", "enter second", "worker", "leave second", "leave first"}, calls)
 }
 
 func TestExecPropagatesRequestIdentity(t *testing.T) {

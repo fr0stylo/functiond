@@ -11,25 +11,34 @@ type Middleware func(Executor) Executor
 type Exec struct {
 	fname    string
 	underlay ExecUnderlay
-	mw       []Middleware
+	next     Executor
 }
 
 func NewExec(u ExecUnderlay, fname string, mw ...Middleware) *Exec {
-	return &Exec{
+	e := &Exec{
 		fname:    fname,
 		underlay: u,
-		mw:       mw,
 	}
+
+	var next Executor = ExecutorFunc(e.execute)
+
+	for i := len(mw) - 1; i >= 0; i-- {
+		next = mw[i](next)
+	}
+
+	e.next = next
+
+	return e
 }
 
 func (r *Exec) Execute(ctx context.Context, body *Request) (*Result, error) {
+	return r.next.Execute(ctx, body)
+}
+
+func (r *Exec) execute(ctx context.Context, body *Request) (*Result, error) {
 	w, err := r.underlay.RetrieveWorker(r.fname)
 	if err != nil {
 		return body.FormResult(nil, err), err
-	}
-
-	for _, mw := range r.mw {
-		w = mw(w)
 	}
 
 	return w.Execute(ctx, body)

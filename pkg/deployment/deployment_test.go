@@ -27,7 +27,9 @@ func TestDeploymentRequiresActiveRevision(t *testing.T) {
 	for _, revision := range []int{-1, 0, 2} {
 		require.ErrorIs(t, d.Activate(ctx, revision), deployment.ErrDeploymentNoRevision)
 	}
-	result, err := d.Execute(ctx, []byte("request"))
+	r, err := execution.FormRequest([]byte("request"))
+	require.NoError(t, err)
+	result, err := d.Execute(ctx, r)
 	require.ErrorIs(t, err, deployment.ErrDeploymentNoRevision)
 	require.Nil(t, result)
 }
@@ -47,10 +49,12 @@ func TestDeploymentFailedStartKeepsPreviousRevision(t *testing.T) {
 	require.ErrorIs(t, err, deployment.ErrorDeploymentFailed)
 	require.ErrorIs(t, err, startErr)
 
-	body := []byte("request")
+	r, err := execution.FormRequest([]byte("request"))
+	require.NoError(t, err)
 	want := &execution.Result{Result: []byte("v1")}
-	v1.EXPECT().Execute(ctx, body).Return(want, nil).Once()
-	got, err := d.Execute(ctx, body)
+	v1.EXPECT().Execute(ctx, r).Return(want, nil).Once()
+
+	got, err := d.Execute(ctx, r)
 	require.NoError(t, err)
 	require.Same(t, want, got)
 }
@@ -80,7 +84,10 @@ func TestDeploymentRoutesToNewRevisionDuringDrain(t *testing.T) {
 	v2.EXPECT().Start(ctx).Return(nil).Once()
 	body := []byte("request")
 	want := &execution.Result{Result: []byte("v2")}
-	v2.EXPECT().Execute(ctx, body).Return(want, nil).Once()
+	r, err := execution.FormRequest(body)
+	require.NoError(t, err)
+
+	v2.EXPECT().Execute(ctx, r).Return(want, nil).Once()
 
 	done := make(chan struct{})
 	var activationErr error
@@ -97,7 +104,7 @@ func TestDeploymentRoutesToNewRevisionDuringDrain(t *testing.T) {
 		t.Fatal("timed out waiting for v1 to begin draining")
 	}
 
-	got, err := d.Execute(ctx, body)
+	got, err := d.Execute(ctx, r)
 	require.NoError(t, err)
 	require.Same(t, want, got)
 	close(release)
@@ -123,8 +130,12 @@ func TestDeploymentDrainFailureKeepsNewRevision(t *testing.T) {
 
 	body := []byte("request")
 	execErr := errors.New("execution failed")
-	v2.EXPECT().Execute(ctx, body).Return(nil, execErr).Once()
-	_, err = d.Execute(ctx, body)
+	r, err := execution.FormRequest(body)
+	require.NoError(t, err)
+
+	v2.EXPECT().Execute(ctx, r).Return(nil, execErr).Once()
+
+	_, err = d.Execute(ctx, r)
 	require.ErrorIs(t, err, execErr)
 }
 

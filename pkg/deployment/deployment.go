@@ -102,7 +102,7 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (r *Deployment) Execute(ctx context.Context, body []byte) (*execution.Result, error) {
+func (r *Deployment) Execute(ctx context.Context, body *execution.Request) (*execution.Result, error) {
 	ws, err := r.active()
 	if err != nil {
 		return nil, err

@@ -58,7 +58,7 @@ func (r *WorkerSet) Start(ctx context.Context) error {
 	return nil
 }
 
-func (r *WorkerSet) Execute(ctx context.Context, payload []byte) (*execution.Result, error) {
+func (r *WorkerSet) Execute(ctx context.Context, payload *execution.Request) (*execution.Result, error) {
 	r.mu.RLock()
 	p := r.pool
 	r.mu.RUnlock()

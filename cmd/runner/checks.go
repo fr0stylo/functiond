@@ -15,7 +15,12 @@ import (
 const revisionCommand = `printf '%s' "$REVISION"`
 
 func expectOutput(ctx context.Context, caller execution.Executor, command, want string) error {
-	result, err := caller.Execute(ctx, []byte(command))
+	r, err := execution.FormRequest([]byte(command))
+	if err != nil {
+		return err
+	}
+
+	result, err := caller.Execute(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -33,7 +38,11 @@ func expectOutput(ctx context.Context, caller execution.Executor, command, want 
 
 func checkSaturation(ctx context.Context, caller execution.Executor) error {
 	waitCtx, stopWaiting := context.WithTimeout(ctx, 100*time.Millisecond)
-	_, err := caller.Execute(waitCtx, []byte(revisionCommand))
+	r, err := execution.FormRequest([]byte(revisionCommand))
+	if err != nil {
+		return err
+	}
+	_, err = caller.Execute(waitCtx, r)
 	stopWaiting()
 	if !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("saturated v1: want acquisition deadline, got %v", err)
@@ -60,7 +69,12 @@ func checkRecovery(ctx context.Context, caller execution.Executor) error {
 }
 
 func expectExit(ctx context.Context, caller execution.Executor, command string, code int, output string) error {
-	result, err := caller.Execute(ctx, []byte(command))
+	r, err := execution.FormRequest([]byte(command))
+	if err != nil {
+		return err
+	}
+
+	result, err := caller.Execute(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -81,7 +95,12 @@ func checkShutdown(ctx context.Context, m *manager.WorkerSetManager, caller exec
 			"expected deregistered deployment, got %v", err,
 		)
 	}
-	if _, err := caller.Execute(ctx, []byte(revisionCommand)); !errors.Is(err, pool.ErrPoolClosed) {
+	r, err := execution.FormRequest([]byte(revisionCommand))
+	if err != nil {
+		return err
+	}
+
+	if _, err := caller.Execute(ctx, r); !errors.Is(err, pool.ErrPoolClosed) {
 		return fmt.Errorf("saved executor after shutdown: want closed pool, got %v", err)
 	}
 	return nil

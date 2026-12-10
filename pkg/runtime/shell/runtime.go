@@ -55,21 +55,21 @@ func (worker *Shell) Start(ctx context.Context) error {
 	return nil
 }
 
-func (worker *Shell) Execute(ctx context.Context, payload []byte) (*execution.Result, error) {
+func (worker *Shell) Execute(ctx context.Context, payload *execution.Request) (*execution.Result, error) {
 	worker.mu.Lock()
 	started := worker.started
 	worker.mu.Unlock()
 	if !started {
-		return nil, fmt.Errorf("shell worker %q is not started", worker.name)
+		return payload.FormResult(nil, fmt.Errorf("shell worker %q is not started", worker.name))
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if len(strings.TrimSpace(string(payload))) == 0 {
-		return nil, fmt.Errorf("shell payload must not be empty")
+	if len(strings.TrimSpace(string(payload.Body))) == 0 {
+		return payload.FormResult(nil, fmt.Errorf("shell payload must not be empty"))
 	}
 
-	cmd := exec.CommandContext(ctx, worker.shell, "-c", string(payload))
+	cmd := exec.CommandContext(ctx, worker.shell, "-c", string(payload.Body))
 	cmd.Dir = worker.dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -85,12 +85,9 @@ func (worker *Shell) Execute(ctx context.Context, payload []byte) (*execution.Re
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return &execution.Result{
-			Result: output,
-			Err:    fmt.Errorf("run shell payload: %w", err),
-		}, nil
+		return payload.FormResult(output, fmt.Errorf("run shell payload: %w", err))
 	}
-	return &execution.Result{Result: output}, nil
+	return payload.FormResult(output, err)
 }
 
 func (worker *Shell) Stop(ctx context.Context) error {

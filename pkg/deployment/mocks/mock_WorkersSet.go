@@ -24,7 +24,7 @@ func (_m *MockWorkersSet) EXPECT() *MockWorkersSet_Expecter {
 }
 
 // Execute provides a mock function with given fields: ctx, body
-func (_m *MockWorkersSet) Execute(ctx context.Context, body []byte) (*execution.Result, error) {
+func (_m *MockWorkersSet) Execute(ctx context.Context, body *execution.Request) (*execution.Result, error) {
 	ret := _m.Called(ctx, body)
 
 	if len(ret) == 0 {
@@ -33,10 +33,10 @@ func (_m *MockWorkersSet) Execute(ctx context.Context, body []byte) (*execution.
 
 	var r0 *execution.Result
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, []byte) (*execution.Result, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *execution.Request) (*execution.Result, error)); ok {
 		return rf(ctx, body)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, []byte) *execution.Result); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *execution.Request) *execution.Result); ok {
 		r0 = rf(ctx, body)
 	} else {
 		if ret.Get(0) != nil {
@@ -44,7 +44,7 @@ func (_m *MockWorkersSet) Execute(ctx context.Context, body []byte) (*execution.
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, []byte) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, *execution.Request) error); ok {
 		r1 = rf(ctx, body)
 	} else {
 		r1 = ret.Error(1)
@@ -60,14 +60,14 @@ type MockWorkersSet_Execute_Call struct {
 
 // Execute is a helper method to define mock.On call
 //   - ctx context.Context
-//   - body []byte
+//   - body *execution.Request
 func (_e *MockWorkersSet_Expecter) Execute(ctx interface{}, body interface{}) *MockWorkersSet_Execute_Call {
 	return &MockWorkersSet_Execute_Call{Call: _e.mock.On("Execute", ctx, body)}
 }
 
-func (_c *MockWorkersSet_Execute_Call) Run(run func(ctx context.Context, body []byte)) *MockWorkersSet_Execute_Call {
+func (_c *MockWorkersSet_Execute_Call) Run(run func(ctx context.Context, body *execution.Request)) *MockWorkersSet_Execute_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].([]byte))
+		run(args[0].(context.Context), args[1].(*execution.Request))
 	})
 	return _c
 }
@@ -77,7 +77,7 @@ func (_c *MockWorkersSet_Execute_Call) Return(_a0 *execution.Result, _a1 error) 
 	return _c
 }
 
-func (_c *MockWorkersSet_Execute_Call) RunAndReturn(run func(context.Context, []byte) (*execution.Result, error)) *MockWorkersSet_Execute_Call {
+func (_c *MockWorkersSet_Execute_Call) RunAndReturn(run func(context.Context, *execution.Request) (*execution.Result, error)) *MockWorkersSet_Execute_Call {
 	_c.Call.Return(run)
 	return _c
 }

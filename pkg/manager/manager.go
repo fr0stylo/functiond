@@ -120,7 +120,7 @@ func (r *WorkerSetManager) Close(ctx context.Context) error {
 	r.lifecycle.Unlock()
 
 	var err []error
-	for k, _ := range r.entities {
+	for k := range r.entities {
 		e := r.Deregister(ctx, k)
 		if e != nil {
 			err = append(err, fmt.Errorf("failure closing %s: %w", k, e))

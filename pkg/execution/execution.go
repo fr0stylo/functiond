@@ -45,3 +45,15 @@ type Result struct {
 	Err    error
 	Result []byte
 }
+
+type ExecutorFunc func(
+	ctx context.Context,
+	req *Request,
+) (*Result, error)
+
+func (f ExecutorFunc) Execute(
+	ctx context.Context,
+	req *Request,
+) (*Result, error) {
+	return f(ctx, req)
+}

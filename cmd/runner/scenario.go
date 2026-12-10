@@ -2,14 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"time"
 
 	"functiond/pkg/deployment"
+	"functiond/pkg/execution"
 	"functiond/pkg/manager"
+	"functiond/pkg/middleware"
 	"functiond/pkg/runtime/shell"
 	"functiond/pkg/workerset"
 )
@@ -36,14 +37,13 @@ func run(ctx context.Context) error {
 	deployment := deployment.NewDeployment()
 	deployment.Register(&observedRevision{WorkersSet: v1, draining: draining})
 	deployment.Register(v2)
-	manager.Register(ctx, "test", deployment)
+	if err := manager.Register(ctx, "test", deployment); err != nil {
+		return err
+	}
 	if err := deployment.Activate(ctx, 1); err != nil {
 		return fmt.Errorf("activate v1: %w", err)
 	}
-	caller, err := manager.RetrieveWorker("test")
-	if caller == nil {
-		return errors.New("test executor missing after registration")
-	}
+	caller := execution.NewExec(manager, "test", middleware.Logger(slog.Default()))
 	if err := expectOutput(ctx, caller, revisionCommand, "v1"); err != nil {
 		return fmt.Errorf("cold start: %w", err)
 	}

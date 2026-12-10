@@ -9,18 +9,20 @@ import (
 
 	"functiond/pkg/execution"
 	"functiond/pkg/manager"
-	"functiond/pkg/pool"
 )
 
 const revisionCommand = `printf '%s' "$REVISION"`
 
-func expectOutput(ctx context.Context, caller execution.Executor, command, want string) error {
-	r, err := execution.FormRequest([]byte(command))
+func executeCommand(ctx context.Context, caller execution.Executor, command string) (*execution.Result, error) {
+	req, err := execution.FormRequest([]byte(command))
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return caller.Execute(ctx, req)
+}
 
-	result, err := caller.Execute(ctx, r)
+func expectOutput(ctx context.Context, caller execution.Executor, command, want string) error {
+	result, err := executeCommand(ctx, caller, command)
 	if err != nil {
 		return err
 	}
@@ -38,12 +40,8 @@ func expectOutput(ctx context.Context, caller execution.Executor, command, want 
 
 func checkSaturation(ctx context.Context, caller execution.Executor) error {
 	waitCtx, stopWaiting := context.WithTimeout(ctx, 100*time.Millisecond)
-	r, err := execution.FormRequest([]byte(revisionCommand))
-	if err != nil {
-		return err
-	}
-	_, err = caller.Execute(waitCtx, r)
-	stopWaiting()
+	defer stopWaiting()
+	_, err := executeCommand(waitCtx, caller, revisionCommand)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("saturated v1: want acquisition deadline, got %v", err)
 	}
@@ -69,39 +67,23 @@ func checkRecovery(ctx context.Context, caller execution.Executor) error {
 }
 
 func expectExit(ctx context.Context, caller execution.Executor, command string, code int, output string) error {
-	r, err := execution.FormRequest([]byte(command))
-	if err != nil {
-		return err
-	}
-
-	result, err := caller.Execute(ctx, r)
-	if err != nil {
-		return err
-	}
+	result, err := executeCommand(ctx, caller, command)
 	var exit *exec.ExitError
-	if result == nil || !errors.As(result.Err, &exit) || exit.ExitCode() != code || string(result.Result) != output {
+	if !errors.As(err, &exit) || exit.ExitCode() != code {
+		return fmt.Errorf("expected exit %d, got %v", code, err)
+	}
+	if result == nil || !errors.Is(result.Err, exit) || string(result.Result) != output {
 		return fmt.Errorf("expected exit %d and output %q, got %+v", code, output, result)
 	}
 	return nil
 }
 
 func checkShutdown(ctx context.Context, m *manager.WorkerSetManager, caller execution.Executor) error {
-	m.Deregister(ctx, "test")
-
-	_, err := m.RetrieveWorker("test")
-
-	if !errors.Is(err, manager.ErrorDeploymentNotExists) {
-		return fmt.Errorf(
-			"expected deregistered deployment, got %v", err,
-		)
-	}
-	r, err := execution.FormRequest([]byte(revisionCommand))
-	if err != nil {
+	if err := m.Deregister(ctx, "test"); err != nil {
 		return err
 	}
-
-	if _, err := caller.Execute(ctx, r); !errors.Is(err, pool.ErrPoolClosed) {
-		return fmt.Errorf("saved executor after shutdown: want closed pool, got %v", err)
+	if _, err := executeCommand(ctx, caller, revisionCommand); !errors.Is(err, manager.ErrorDeploymentNotExists) {
+		return fmt.Errorf("execute after deregistration: want missing deployment, got %v", err)
 	}
 	return nil
 }

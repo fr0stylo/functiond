@@ -6,8 +6,11 @@ import (
 	"functiond/pkg/execution"
 	"functiond/pkg/pool"
 	"functiond/pkg/runtime"
+	"functiond/pkg/telemetry"
 
 	"sync"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 type Opts[T any] func(opts *T)
@@ -53,6 +56,13 @@ func (r *WorkerSet) Start(ctx context.Context) error {
 
 func (r *WorkerSet) Execute(ctx context.Context, payload *execution.Request) (*execution.Result, error) {
 	r.mu.RLock()
+	ctx, span := telemetry.CreateChildSpan(ctx,
+		"worker_set.execute",
+		attribute.String("function_id", r.name),
+		attribute.Int("function_pool_size", r.pool.Size()),
+		attribute.Int("function_pool_idle", r.pool.IdleSize()))
+	defer span.End()
+
 	p := r.pool
 	r.mu.RUnlock()
 	l, err := p.Aquire(ctx)

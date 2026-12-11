@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"functiond/pkg/execution"
 	"functiond/pkg/pool"
+	"functiond/pkg/telemetry"
 	"sync"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 type WorkersSet interface {
@@ -103,6 +106,8 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 }
 
 func (r *Deployment) Execute(ctx context.Context, body *execution.Request) (*execution.Result, error) {
+	telemetry.UpdateSpan(ctx, attribute.Int("function_version", r.idx))
+
 	ws, err := r.active()
 	if err != nil {
 		return nil, err

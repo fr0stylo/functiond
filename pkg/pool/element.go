@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"functiond/pkg/telemetry"
 	"functiond/pkg/utils"
 	"time"
 )
@@ -24,6 +25,9 @@ func NewElement[V Stopable](v V) *Element[V] {
 }
 
 func NewElementFromFactory[V Stopable](ctx context.Context, v PoolFactory[V]) (*Element[V], error) {
+	ctx, span := telemetry.CreateChildSpan(ctx, "element.new_element_from_factory")
+	defer span.End()
+
 	name := utils.RandStringN(16)
 	e, err := v.Create(ctx, name)
 	if err != nil {

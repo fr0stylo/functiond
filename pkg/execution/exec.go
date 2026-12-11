@@ -1,6 +1,11 @@
 package execution
 
-import "context"
+import (
+	"context"
+	"functiond/pkg/telemetry"
+
+	"go.opentelemetry.io/otel/attribute"
+)
 
 type ExecUnderlay interface {
 	RetrieveWorker(name string) (Executor, error)
@@ -36,6 +41,8 @@ func (r *Exec) Execute(ctx context.Context, body *Request) (*Result, error) {
 }
 
 func (r *Exec) execute(ctx context.Context, body *Request) (*Result, error) {
+	telemetry.UpdateSpan(ctx, attribute.String("function_name", r.fname))
+
 	w, err := r.underlay.RetrieveWorker(r.fname)
 	if err != nil {
 		return body.FormResult(nil, err), err

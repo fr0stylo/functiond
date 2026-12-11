@@ -12,6 +12,7 @@ import (
 	"functiond/pkg/manager"
 	"functiond/pkg/middleware"
 	"functiond/pkg/runtime/shell"
+	"functiond/pkg/telemetry"
 	"functiond/pkg/workerset"
 )
 
@@ -43,7 +44,10 @@ func run(ctx context.Context) error {
 	if err := deployment.Activate(ctx, 1); err != nil {
 		return fmt.Errorf("activate v1: %w", err)
 	}
-	caller := execution.NewExec(manager, "test", middleware.Logger(slog.Default()))
+	caller := execution.NewExec(manager, "test",
+		middleware.Logger(slog.Default()),
+		middleware.Trace(telemetry.Tracer()),
+	)
 	if err := expectOutput(ctx, caller, revisionCommand, "v1"); err != nil {
 		return fmt.Errorf("cold start: %w", err)
 	}

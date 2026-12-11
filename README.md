@@ -1,6 +1,6 @@
 # functiond
 
-Functiond is a Go library for running functions on pooled workers. Its deployment API registers worker sets as revisions and routes each call to the active revision. The example runner uses local shell workers and runs entirely on the host without opening a network port.
+Functiond is a Go library for running functions on pooled workers. Its deployment API registers worker sets as revisions and routes each call to the active revision. The example runner uses local shell workers and exports execution spans over OTLP/HTTP.
 
 ## Requirements
 
@@ -11,7 +11,14 @@ The shell worker runs commands on the host as the current user. It does not isol
 
 ## Build and run
 
-Run the example rollout from the repository root.
+In OpenObserve, open **Data sources → Custom → Traces → OTLP HTTP** and copy the authorization value. Set the organization in the base endpoint and the trace stream in the headers. The exporter appends `/v1/traces` to `OTEL_EXPORTER_OTLP_ENDPOINT`.
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT='http://openobserve.lan/api/default'
+export OTEL_EXPORTER_OTLP_HEADERS='authorization=Basic%20<base64-token>,stream-name=<stream>'
+```
+
+Run the example rollout from the repository root. In OpenObserve’s **Traces** view, select the configured stream and look for service `functiond` and span `execution`.
 
 ```sh
 go run ./cmd/runner
@@ -75,4 +82,4 @@ pkg/utils/               Shared synchronization and string utilities
 
 ## Current scope
 
-This repository is an initial pool implementation and is under development. The example is not a production function service. Configuration is currently provided in code rather than through a CLI or environment variables.
+This repository is an initial pool implementation and is under development. The example is not a production function service. The runner configures the worker pool in code and reads trace exporter settings from the environment.

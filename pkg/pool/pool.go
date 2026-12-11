@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"errors"
+	"functiond/pkg/telemetry"
 	"functiond/pkg/utils"
 	"sync"
 	"time"
@@ -104,6 +105,8 @@ func (r *Pool[V]) downscale() {
 // Aquire returns an idle resource or creates one when there is room and a factory.
 // Otherwise it waits for a resource to be released or added, or for room to create one.
 func (r *Pool[V]) Aquire(ctx context.Context) (*Lease[V], error) {
+	ctx, span := telemetry.CreateChildSpan(ctx, "pool.aquire")
+	defer span.End()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err

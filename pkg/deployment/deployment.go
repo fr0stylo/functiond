@@ -80,13 +80,13 @@ func (r *Deployment) Activate(ctx context.Context, v int) error {
 	return nil
 }
 
-func (r *Deployment) active() (WorkersSet, error) {
+func (r *Deployment) active() (WorkersSet, int, error) {
 	r.m.RLock()
 	defer r.m.RUnlock()
 	if r.idx == 0 {
-		return nil, ErrDeploymentNoRevision
+		return nil, 0, ErrDeploymentNoRevision
 	}
-	return r.revisions[r.idx-1], nil
+	return r.revisions[r.idx-1], r.idx, nil
 }
 
 func (r *Deployment) Shutdown(ctx context.Context) error {
@@ -106,11 +106,14 @@ func (r *Deployment) Shutdown(ctx context.Context) error {
 }
 
 func (r *Deployment) Execute(ctx context.Context, body *execution.Request) (*execution.Result, error) {
-	telemetry.UpdateSpan(ctx, attribute.Int("function_version", r.idx))
+	ws, idx, err := r.active()
+	ctx, span := telemetry.CreateChildSpan(ctx, "deployment.execute", attribute.Int("function_version", idx))
+	defer span.End()
 
-	ws, err := r.active()
 	if err != nil {
+		span.RecordError(err)
 		return nil, err
 	}
+
 	return ws.Execute(ctx, body)
 }

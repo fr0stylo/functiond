@@ -46,8 +46,9 @@ func UpdateSpan(ctx context.Context, attr ...attribute.KeyValue) {
 }
 
 func CreateChildSpan(ctx context.Context, name string, attr ...attribute.KeyValue) (context.Context, trace.Span) {
-	ctx, span := Tracer().Start(ctx, name)
-	span.SetAttributes(attr...)
+	ctx, span := Tracer().Start(ctx, name, trace.WithAttributes(
+		attr...,
+	))
 
 	return ctx, span
 }

@@ -27,13 +27,21 @@ func (e *Element) Stop(ctx context.Context) error {
 	return e.stopErr
 }
 
+type callerKey struct{}
+
+func hasCallerContext(t *testing.T) func(context.Context) bool {
+	return func(ctx context.Context) bool {
+		return ctx != nil && ctx.Value(callerKey{}) == t
+	}
+}
+
 func TestPool(t *testing.T) {
 	first := &Element{data: "one"}
 	factory := mocks.NewMockPoolFactory[*Element](t)
-	factory.EXPECT().Create(t.Context(), mock.Anything).Return(first, nil).Once()
+	factory.EXPECT().Create(mock.MatchedBy(hasCallerContext(t)), mock.Anything).Return(first, nil).Once()
 	p := pool.NewPool(3, factory, 5*time.Second)
 
-	created, err := p.Aquire(t.Context())
+	created, err := p.Aquire(context.WithValue(t.Context(), callerKey{}, t))
 	require.NoError(t, err)
 	require.NotNil(t, created)
 	createdValue, err := created.Value()
@@ -205,7 +213,7 @@ func TestPoolDestroyLetsWaitingAcquireCreateReplacement(t *testing.T) {
 		resource := &Element{data: "temporary"}
 		replacement := &Element{data: "replacement"}
 		factory := mocks.NewMockPoolFactory[*Element](t)
-		factory.EXPECT().Create(t.Context(), mock.Anything).Return(replacement, nil).Once()
+		factory.EXPECT().Create(mock.MatchedBy(hasCallerContext(t)), mock.Anything).Return(replacement, nil).Once()
 		p := pool.NewPool(1, factory, 5*time.Second)
 		require.NoError(t, p.Add(resource))
 		first, err := p.Aquire(t.Context())
@@ -215,7 +223,7 @@ func TestPoolDestroyLetsWaitingAcquireCreateReplacement(t *testing.T) {
 		var second *pool.Lease[*Element]
 		var acquireErr error
 		go func() {
-			second, acquireErr = p.Aquire(t.Context())
+			second, acquireErr = p.Aquire(context.WithValue(t.Context(), callerKey{}, t))
 		}()
 		synctest.Wait()
 		require.NoError(t, first.Destroy(t.Context()))

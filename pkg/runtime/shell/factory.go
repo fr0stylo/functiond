@@ -3,7 +3,10 @@ package shell
 import (
 	"context"
 	"functiond/pkg/runtime"
+	"functiond/pkg/telemetry"
 	"sync/atomic"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Option configures a shell worker factory.
@@ -49,6 +52,8 @@ func WithEnv(env ...string) Option {
 
 // Create constructs and starts a worker. It implements pool.PoolFactory.
 func (factory *Factory) Create(ctx context.Context, name string) (runtime.Worker, error) {
+	ctx, span := telemetry.CreateChildSpan(ctx, "runtime::factory.create", attribute.String("runtime", "shell"))
+	defer span.End()
 	worker := &Shell{
 		name:  name,
 		shell: factory.shell,

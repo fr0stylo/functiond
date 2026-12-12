@@ -54,6 +54,25 @@ The worker set waits for a lease under the caller’s context. Once it acquires 
 
 After successful deregistration, the same caller’s next lookup returns `manager.ErrorDeploymentNotExists`. In that case, `Exec` returns the lookup error together with a result carrying the request ID.
 
+## QUIC client and server
+
+From the repository root, generate a local CA and separate server and client credentials with OpenSSL, then start the server.
+
+```sh
+./scripts/quic-dev-certs.sh
+go run ./cmd/quic-server
+```
+
+In a second terminal at the repository root, start the client.
+
+```sh
+go run ./cmd/quic-client
+```
+
+The client connects to UDP `127.0.0.1:4443`. Both peers verify certificates. The server opens a stream and sends `ping`. The client replies with `pong`. Restart the server while the client is running to see the exchange repeat after reconnection.
+
+Both commands support `-addr`, `-ca`, `-cert`, and `-key`. For separate hosts, bind the server to a reachable UDP address and use a server certificate covering its DNS name or IP. The client also accepts `-server-name` to specify the expected certificate name. Each peer needs its own certificate and private key plus the public CA certificate. Keep the CA signing key on the issuing machine.
+
 ## Development
 
 ```sh

@@ -81,6 +81,9 @@ func (r *Pool[V]) formLease(el *Element[V]) *Lease[V] {
 }
 
 func (r *Pool[V]) downscale() {
+	ctx, span := telemetry.CreateChildSpan(context.Background(), "pool.downscale")
+	defer span.End()
+
 	r.m.Lock()
 	defer r.m.Unlock()
 	if err := r.mustOpen(); err != nil {
@@ -96,7 +99,7 @@ func (r *Pool[V]) downscale() {
 	}
 
 	for _, l := range leases {
-		go l.Destroy(context.Background())
+		go l.Destroy(ctx)
 	}
 
 	r.gc.Reset(r.cleanerInterval)
@@ -230,6 +233,9 @@ func (r *Pool[V]) FailedElements() int {
 }
 
 func (r *Pool[V]) Drain(ctx context.Context) error {
+	ctx, span := telemetry.CreateChildSpan(ctx, "pool.drain")
+	defer span.End()
+
 	r.m.Lock()
 	switch r.state {
 	case PoolClosed:
@@ -292,5 +298,8 @@ func (r *Pool[V]) Drain(ctx context.Context) error {
 }
 
 func (r *Pool[V]) Close(ctx context.Context) error {
+	ctx, span := telemetry.CreateChildSpan(ctx, "pool.close")
+	defer span.End()
+
 	return r.Drain(ctx)
 }

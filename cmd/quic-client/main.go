@@ -35,7 +35,7 @@ func main() {
 	log.Printf("connecting to %s", *addr)
 	for session := range sessions {
 		log.Printf("connected to %s", session.PeerCertificate().Subject)
-		if err := serve(session); err != nil && ctx.Err() == nil {
+		if err := serve(session); ctx.Err() == nil {
 			log.Printf("session ended: %v", err)
 		}
 		_ = session.Close()

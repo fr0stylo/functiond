@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package functiond.protocol.v1;
+
+message Envelope {
+    uint64 request_id = 1;
+
+    oneof payload {
+        Heartbeat heartbeat = 14;
+        Ack ack = 15;
+        Error error = 16;
+    }
+}
+
+
+message Ack {
+
+}
+
+message Error {
+
+}
+
+message Heartbeat {
+
+}

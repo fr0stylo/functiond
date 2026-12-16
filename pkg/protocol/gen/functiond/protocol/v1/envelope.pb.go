@@ -24,6 +24,7 @@ const (
 type Envelope struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RequestId uint64                 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ReplyTo   uint64                 `protobuf:"varint,2,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*Envelope_Heartbeat
@@ -67,6 +68,13 @@ func (*Envelope) Descriptor() ([]byte, []int) {
 func (x *Envelope) GetRequestId() uint64 {
 	if x != nil {
 		return x.RequestId
+	}
+	return 0
+}
+
+func (x *Envelope) GetReplyTo() uint64 {
+	if x != nil {
+		return x.ReplyTo
 	}
 	return 0
 }
@@ -239,10 +247,11 @@ var File_functiond_protocol_v1_envelope_proto protoreflect.FileDescriptor
 
 const file_functiond_protocol_v1_envelope_proto_rawDesc = "" +
 	"\n" +
-	"$functiond/protocol/v1/envelope.proto\x12\x15functiond.protocol.v1\"\xdc\x01\n" +
+	"$functiond/protocol/v1/envelope.proto\x12\x15functiond.protocol.v1\"\xf7\x01\n" +
 	"\bEnvelope\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\x04R\trequestId\x12@\n" +
+	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x19\n" +
+	"\breply_to\x18\x02 \x01(\x04R\areplyTo\x12@\n" +
 	"\theartbeat\x18\x0e \x01(\v2 .functiond.protocol.v1.HeartbeatH\x00R\theartbeat\x12.\n" +
 	"\x03ack\x18\x0f \x01(\v2\x1a.functiond.protocol.v1.AckH\x00R\x03ack\x124\n" +
 	"\x05error\x18\x10 \x01(\v2\x1c.functiond.protocol.v1.ErrorH\x00R\x05errorB\t\n" +

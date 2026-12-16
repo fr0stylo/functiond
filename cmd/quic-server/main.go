@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -13,6 +11,8 @@ import (
 	"time"
 
 	"functiond/cmd/internal/quicdemo"
+	"functiond/pkg/protocol"
+	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 	"functiond/pkg/transport/quic"
 )
 
@@ -59,9 +59,9 @@ func main() {
 }
 
 func ping(session *quic.Session) error {
-	ctx, cancel := context.WithTimeout(session.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(session.Context())
 	defer cancel()
-	stream, err := session.OpenStream(ctx)
+	stream, err := protocol.OpenStream(session.Context(), session, protocol.StreamExecution)
 	if err != nil {
 		return err
 	}
@@ -69,18 +69,17 @@ func ping(session *quic.Session) error {
 	if err := stream.SetDeadline(deadline); err != nil {
 		return err
 	}
-	if _, err := io.WriteString(stream, "ping"); err != nil {
-		return err
+	for range 10 {
+		if err := protocol.WriteMessage(stream, &protocolv1.Envelope{
+			RequestId: uint64(time.Now().Unix()),
+			Payload:   &protocolv1.Envelope_Heartbeat{},
+		}); err != nil {
+			return err
+		}
+		time.Sleep(1 * time.Second)
 	}
 	if err := stream.Close(); err != nil {
 		return err
-	}
-	reply, err := io.ReadAll(io.LimitReader(stream, 5))
-	if err != nil {
-		return err
-	}
-	if string(reply) != "pong" {
-		return fmt.Errorf("unexpected reply %q", reply)
 	}
 	return nil
 }

@@ -17,6 +17,18 @@ type SteramHandler interface {
 	Handle(ctx context.Context, stream *quic.Stream) error
 }
 
+type HandlerFunc func(
+	context.Context,
+	*quic.Stream,
+) error
+
+func (f HandlerFunc) Handle(
+	ctx context.Context,
+	stream *quic.Stream,
+) error {
+	return f(ctx, stream)
+}
+
 var ErrorHandlerAlreadyRegistrered = errors.New("handler already registered")
 
 type Dispatcher struct {

@@ -4,6 +4,7 @@ package functiond.protocol.v1;
 
 message Envelope {
     uint64 request_id = 1;
+    uint64 reply_to = 2;
 
     oneof payload {
         Heartbeat heartbeat = 14;

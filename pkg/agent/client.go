@@ -9,6 +9,7 @@ import (
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 	transport "functiond/pkg/transport/quic"
 	"log/slog"
+	"sync"
 
 	"github.com/quic-go/quic-go"
 )
@@ -18,16 +19,30 @@ func Start(ctx context.Context, addr string,
 	cert *tls.Certificate,
 	roots *x509.CertPool,
 ) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	con := transport.NewClient(addr, name, *cert, roots)
-	sess, err := con.Dial(ctx)
-	if err != nil {
-		return err
-	}
-	d := protocol.NewDispatcher()
+	sessions := make(chan *transport.Session)
 
+	d := protocol.NewDispatcher()
 	d.Register(protocol.StreamExecution, protocol.HandlerFunc(HandleExecutionStream))
 
-	return d.Serve(ctx, sess)
+	go func() {
+		var wg sync.WaitGroup
+		for ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+				break
+			case sess := <-sessions:
+				wg.Go(func() {
+					d.Serve(ctx, sess)
+				})
+			}
+		}
+		wg.Wait()
+	}()
+
+	return con.Run(ctx, sessions)
 }
 
 func HandleExecutionStream(ctx context.Context, s *quic.Stream) error {

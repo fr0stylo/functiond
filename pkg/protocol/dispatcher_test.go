@@ -31,18 +31,7 @@ func TestProtocolDispatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	ca := makeAuthority(t)
-	listener, err := transport.Listen("127.0.0.1:0", ca.issue(t, "server.test", x509.ExtKeyUsageServerAuth), ca.pool)
-	require.NoError(t, err)
-	defer listener.Close()
-
-	client := transport.NewClient(listener.Addr().String(), "server.test", ca.issue(t, "worker.test", x509.ExtKeyUsageClientAuth), ca.pool)
-	sender, err := client.Dial(ctx)
-	require.NoError(t, err)
-	defer sender.Close()
-	receiver, err := listener.Accept(ctx)
-	require.NoError(t, err)
-	defer receiver.Close()
+	sender, receiver := newTestSessions(t, ctx)
 
 	dispatcher := protocol.NewDispatcher()
 	echo := streamHandlerFunc(func(_ context.Context, stream *quic.Stream) error {
@@ -172,4 +161,21 @@ func (a authority) issue(t *testing.T, name string, usage x509.ExtKeyUsage) tls.
 	der, err := x509.CreateCertificate(rand.Reader, template, a.cert, pub, a.key)
 	require.NoError(t, err)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+func newTestSessions(t *testing.T, ctx context.Context) (*transport.Session, *transport.Session) {
+	t.Helper()
+	ca := makeAuthority(t)
+	listener, err := transport.Listen("127.0.0.1:0", ca.issue(t, "server.test", x509.ExtKeyUsageServerAuth), ca.pool)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	client := transport.NewClient(listener.Addr().String(), "server.test", ca.issue(t, "worker.test", x509.ExtKeyUsageClientAuth), ca.pool)
+	sender, err := client.Dial(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sender.Close() })
+	receiver, err := listener.Accept(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = receiver.Close() })
+	return sender, receiver
 }

@@ -38,7 +38,7 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 				return &protocolv1.Envelope{}
 			})
 
-			if err := exec.Run(func(ctx context.Context, msg *protocolv1.Envelope) error {
+			if err := exec.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
 				return nil
 			}); err != nil {
 				slog.Error("failed to run chan", "err", err.Error())

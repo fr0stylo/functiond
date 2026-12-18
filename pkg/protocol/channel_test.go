@@ -33,9 +33,9 @@ func TestChannelExchangesMessagesAndStopsAtEOF(t *testing.T) {
 	var received []*protocolv1.Envelope
 	done := make(chan error, 1)
 	go func() {
-		done <- channel.Run(func(ctx context.Context, msg *protocolv1.Envelope) error {
+		done <- channel.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
 			received = append(received, msg)
-			return channel.Send(ctx, &protocolv1.Envelope{RequestId: msg.RequestId + 10})
+			return sender.Send(ctx, &protocolv1.Envelope{RequestId: msg.RequestId + 10})
 		})
 	}()
 
@@ -75,7 +75,7 @@ func TestChannelReturnsTruncatedFrameError(t *testing.T) {
 	channel := protocol.NewChannel(ctx, in, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
 	})
-	err = channel.Run(func(context.Context, *protocolv1.Envelope) error {
+	err = channel.Run(func(context.Context, protocol.Sender[*protocolv1.Envelope], *protocolv1.Envelope) error {
 		t.Error("handler received an incomplete message")
 		return nil
 	})

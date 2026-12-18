@@ -50,7 +50,7 @@ func HandleExecutionStream(ctx context.Context, s *quic.Stream) error {
 		return &protocolv1.Envelope{}
 	})
 
-	return c.Run(func(ctx context.Context, msg *protocolv1.Envelope) error {
+	return c.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
 		switch msg.Payload.(type) {
 		case *protocolv1.Envelope_Heartbeat:
 			slog.Info("heartbeat received")

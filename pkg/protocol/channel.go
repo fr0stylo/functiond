@@ -10,8 +10,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+type Sender[T proto.Message] interface {
+	Send(ctx context.Context, msg T) error
+}
+
 type MessageHandler[T proto.Message] func(
 	ctx context.Context,
+	sender Sender[T],
 	msg T,
 ) error
 
@@ -70,7 +75,7 @@ func (r *Channel[T]) rloop(
 			return err
 		}
 
-		if err := handler(ctx, msg); err != nil {
+		if err := handler(ctx, r, msg); err != nil {
 			return err
 		}
 	}

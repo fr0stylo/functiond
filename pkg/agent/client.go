@@ -29,17 +29,18 @@ func Start(ctx context.Context, addr string,
 
 	go func() {
 		var wg sync.WaitGroup
+		defer wg.Wait()
+
 		for ctx.Err() == nil {
 			select {
 			case <-ctx.Done():
-				break
+				return
 			case sess := <-sessions:
 				wg.Go(func() {
 					d.Serve(ctx, sess)
 				})
 			}
 		}
-		wg.Wait()
 	}()
 
 	return con.Run(ctx, sessions)

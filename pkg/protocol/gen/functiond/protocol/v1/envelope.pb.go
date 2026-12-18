@@ -135,6 +135,58 @@ func (*Envelope_Ack) isEnvelope_Payload() {}
 
 func (*Envelope_Error) isEnvelope_Payload() {}
 
+type NodeRegistration struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Nodeid        string                 `protobuf:"bytes,1,opt,name=nodeid,proto3" json:"nodeid,omitempty"`
+	Capabilities  []string               `protobuf:"bytes,2,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeRegistration) Reset() {
+	*x = NodeRegistration{}
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeRegistration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeRegistration) ProtoMessage() {}
+
+func (x *NodeRegistration) ProtoReflect() protoreflect.Message {
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeRegistration.ProtoReflect.Descriptor instead.
+func (*NodeRegistration) Descriptor() ([]byte, []int) {
+	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *NodeRegistration) GetNodeid() string {
+	if x != nil {
+		return x.Nodeid
+	}
+	return ""
+}
+
+func (x *NodeRegistration) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
 type Ack struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -143,7 +195,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[1]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -155,7 +207,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[1]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -168,18 +220,20 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{1}
+	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{2}
 }
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	Code          uint32                 `protobuf:"varint,2,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[2]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -191,7 +245,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[2]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -204,18 +258,33 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{2}
+	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Error) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *Error) GetCode() uint32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
 }
 
 type Heartbeat struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	T             uint64                 `protobuf:"varint,1,opt,name=t,proto3" json:"t,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[3]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -227,7 +296,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[3]
+	mi := &file_functiond_protocol_v1_envelope_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +309,14 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{3}
+	return file_functiond_protocol_v1_envelope_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Heartbeat) GetT() uint64 {
+	if x != nil {
+		return x.T
+	}
+	return 0
 }
 
 var File_functiond_protocol_v1_envelope_proto protoreflect.FileDescriptor
@@ -255,10 +331,16 @@ const file_functiond_protocol_v1_envelope_proto_rawDesc = "" +
 	"\theartbeat\x18\x0e \x01(\v2 .functiond.protocol.v1.HeartbeatH\x00R\theartbeat\x12.\n" +
 	"\x03ack\x18\x0f \x01(\v2\x1a.functiond.protocol.v1.AckH\x00R\x03ack\x124\n" +
 	"\x05error\x18\x10 \x01(\v2\x1c.functiond.protocol.v1.ErrorH\x00R\x05errorB\t\n" +
-	"\apayload\"\x05\n" +
-	"\x03Ack\"\a\n" +
-	"\x05Error\"\v\n" +
-	"\tHeartbeatB\xe8\x01\n" +
+	"\apayload\"N\n" +
+	"\x10NodeRegistration\x12\x16\n" +
+	"\x06nodeid\x18\x01 \x01(\tR\x06nodeid\x12\"\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\x05\n" +
+	"\x03Ack\"5\n" +
+	"\x05Error\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\rR\x04code\"\x19\n" +
+	"\tHeartbeat\x12\f\n" +
+	"\x01t\x18\x01 \x01(\x04R\x01tB\xe8\x01\n" +
 	"\x19com.functiond.protocol.v1B\rEnvelopeProtoP\x01ZFgithub.com/functiond/pkg/protocol/gen/functiond/protocol/v1;protocolv1\xa2\x02\x03FPX\xaa\x02\x15Functiond.Protocol.V1\xca\x02\x15Functiond\\Protocol\\V1\xe2\x02!Functiond\\Protocol\\V1\\GPBMetadata\xea\x02\x17Functiond::Protocol::V1b\x06proto3"
 
 var (
@@ -273,17 +355,18 @@ func file_functiond_protocol_v1_envelope_proto_rawDescGZIP() []byte {
 	return file_functiond_protocol_v1_envelope_proto_rawDescData
 }
 
-var file_functiond_protocol_v1_envelope_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_functiond_protocol_v1_envelope_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_functiond_protocol_v1_envelope_proto_goTypes = []any{
-	(*Envelope)(nil),  // 0: functiond.protocol.v1.Envelope
-	(*Ack)(nil),       // 1: functiond.protocol.v1.Ack
-	(*Error)(nil),     // 2: functiond.protocol.v1.Error
-	(*Heartbeat)(nil), // 3: functiond.protocol.v1.Heartbeat
+	(*Envelope)(nil),         // 0: functiond.protocol.v1.Envelope
+	(*NodeRegistration)(nil), // 1: functiond.protocol.v1.NodeRegistration
+	(*Ack)(nil),              // 2: functiond.protocol.v1.Ack
+	(*Error)(nil),            // 3: functiond.protocol.v1.Error
+	(*Heartbeat)(nil),        // 4: functiond.protocol.v1.Heartbeat
 }
 var file_functiond_protocol_v1_envelope_proto_depIdxs = []int32{
-	3, // 0: functiond.protocol.v1.Envelope.heartbeat:type_name -> functiond.protocol.v1.Heartbeat
-	1, // 1: functiond.protocol.v1.Envelope.ack:type_name -> functiond.protocol.v1.Ack
-	2, // 2: functiond.protocol.v1.Envelope.error:type_name -> functiond.protocol.v1.Error
+	4, // 0: functiond.protocol.v1.Envelope.heartbeat:type_name -> functiond.protocol.v1.Heartbeat
+	2, // 1: functiond.protocol.v1.Envelope.ack:type_name -> functiond.protocol.v1.Ack
+	3, // 2: functiond.protocol.v1.Envelope.error:type_name -> functiond.protocol.v1.Error
 	3, // [3:3] is the sub-list for method output_type
 	3, // [3:3] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
@@ -307,7 +390,7 @@ func file_functiond_protocol_v1_envelope_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_functiond_protocol_v1_envelope_proto_rawDesc), len(file_functiond_protocol_v1_envelope_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

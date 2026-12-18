@@ -3,25 +3,28 @@ syntax = "proto3";
 package functiond.protocol.v1;
 
 message Envelope {
-    uint64 request_id = 1;
-    uint64 reply_to = 2;
+  uint64 request_id = 1;
+  uint64 reply_to = 2;
 
-    oneof payload {
-        Heartbeat heartbeat = 14;
-        Ack ack = 15;
-        Error error = 16;
-    }
+  oneof payload {
+    Heartbeat heartbeat = 14;
+    Ack ack = 15;
+    Error error = 16;
+  }
 }
 
-
-message Ack {
-
+message NodeRegistration {
+  string nodeid = 1;
+  repeated string capabilities = 2;
 }
+
+message Ack {}
 
 message Error {
-
+  string message = 1;
+  uint32 code = 2;
 }
 
 message Heartbeat {
-
+  uint64 t = 1;
 }

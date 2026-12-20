@@ -22,6 +22,7 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 	if err != nil {
 		return err
 	}
+	defer server.Close()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	for {
@@ -33,8 +34,10 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		if err != nil {
 			return err
 		}
+
 		slog.Info("client connected", "id", con.PeerCertificate().Subject)
 		sessions.Go(func() {
+			defer con.Close()
 			var handlers sync.WaitGroup
 			defer handlers.Wait()
 			for _, h := range handler {

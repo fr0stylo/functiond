@@ -58,7 +58,7 @@ func (r *ControlStream) loopHeartbeat(ctx context.Context, stream *quic.Stream, 
 				RequestId: rand.Uint64(),
 				Payload: &protocolv1.Envelope_Heartbeat{
 					Heartbeat: &protocolv1.Heartbeat{
-						T: uint64(time.Now().UnixMilli()),
+						T: uint64(time.Now().UnixMicro()),
 					},
 				},
 			})

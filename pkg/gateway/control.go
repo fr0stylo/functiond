@@ -37,11 +37,11 @@ func (r *ControlStream) Handle(ctx context.Context, sender protocol.Sender[*prot
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	switch msg.GetPayload().(type) {
+	switch t := msg.GetPayload().(type) {
 	case *protocolv1.Envelope_Heartbeat:
-		return r.handleHeartbeat(ctx, msg.GetHeartbeat())
+		return r.handleHeartbeat(ctx, t.Heartbeat)
 	case *protocolv1.Envelope_NodeRegistration:
-		return r.handleNodeRegistration(ctx, msg.GetNodeRegistration())
+		return r.handleNodeRegistration(ctx, t.NodeRegistration)
 	}
 
 	return nil

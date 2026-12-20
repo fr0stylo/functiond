@@ -10,7 +10,6 @@ import (
 	transport "functiond/pkg/transport/quic"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/quic-go/quic-go"
 )
@@ -53,15 +52,13 @@ func HandleExecutionStream(ctx context.Context, s *quic.Stream) error {
 	})
 
 	return c.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
-		switch msg.Payload.(type) {
+		switch t := msg.GetPayload().(type) {
 		case *protocolv1.Envelope_Heartbeat:
 			slog.Info("heartbeat received")
 			return sender.Send(ctx, &protocolv1.Envelope{
 				ReplyTo: msg.RequestId,
 				Payload: &protocolv1.Envelope_Heartbeat{
-					Heartbeat: &protocolv1.Heartbeat{
-						T: uint64(time.Now().UnixMicro()),
-					},
+					Heartbeat: t.Heartbeat,
 				},
 			})
 

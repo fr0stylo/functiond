@@ -25,7 +25,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := gateway.Start(ctx, *addr, &cert, roots); err != nil {
+	if err := gateway.Start(
+		ctx, *addr, &cert, roots,
+		gateway.NewControlStream(),
+	); err != nil {
 		slog.ErrorContext(ctx, "gateway error", "error", err)
 	}
 }

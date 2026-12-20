@@ -4,24 +4,26 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"functiond/pkg/protocol"
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
-	"functiond/pkg/transport/quic"
-	"io"
+
+	transport "functiond/pkg/transport/quic"
 	"log/slog"
-	"math/rand/v2"
 	"sync"
-	"time"
 )
 
-func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool) error {
-	server, err := quic.Listen(addr, *cert, roots)
+type Handler interface {
+	Register(ctx context.Context, con *transport.Session) (*protocol.Channel[*protocolv1.Envelope], error)
+	Handle(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error
+}
+
+func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, handler ...Handler) error {
+	server, err := transport.Listen(addr, *cert, roots)
 	if err != nil {
 		return err
 	}
 	var sessions sync.WaitGroup
-
+	defer sessions.Wait()
 	for {
 		if err := ctx.Err(); err != nil {
 			break
@@ -31,55 +33,23 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		if err != nil {
 			return err
 		}
-
+		slog.Info("client connected", "id", con.PeerCertificate().Subject)
 		sessions.Go(func() {
-			stream, err := protocol.OpenStream(ctx, con, protocol.StreamExecution)
-			if err != nil {
-				slog.Error("failed to open stream", "err", err.Error())
-			}
-
-			exec := protocol.NewChannel(ctx, stream, func() *protocolv1.Envelope {
-				return &protocolv1.Envelope{}
-			})
-			go func() {
-				t := time.NewTicker(10 * time.Second)
-				defer t.Stop()
-
-				for {
-					select {
-					case <-t.C:
-						exec.Send(ctx, &protocolv1.Envelope{
-							RequestId: rand.Uint64(),
-							Payload: &protocolv1.Envelope_Heartbeat{
-								Heartbeat: &protocolv1.Heartbeat{
-									T: uint64(time.Now().UnixMilli()),
-								},
-							},
-						})
-					case <-ctx.Done():
-						return
-					case <-stream.Context().Done():
-						return
+			var handlers sync.WaitGroup
+			defer handlers.Wait()
+			for _, h := range handler {
+				con, err := h.Register(ctx, con)
+				if err != nil {
+					slog.Error("stream ended with error", "error", err.Error())
+				}
+				handlers.Go(func() {
+					if err := con.Run(h.Handle); err != nil {
+						slog.Error("fatal error while handling session", "error", err)
 					}
-				}
-			}()
-
-			if err := exec.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
-				switch msg.GetPayload().(type) {
-				case *protocolv1.Envelope_Heartbeat:
-					t := time.Now()
-					hb := msg.GetHeartbeat()
-					lag := t.Sub(time.UnixMicro(int64(hb.GetT())))
-					slog.InfoContext(ctx, "heartbeat", "latency", lag)
-				}
-				return nil
-			}); err != nil && !errors.Is(err, io.EOF) {
-				slog.Error("failed to run chan", "err", err.Error())
+				})
 			}
 		})
 	}
-
-	sessions.Wait()
 
 	return nil
 }

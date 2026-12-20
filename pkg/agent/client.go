@@ -26,7 +26,7 @@ func Start(ctx context.Context, addr string,
 	sessions := make(chan *transport.Session)
 
 	d := protocol.NewDispatcher()
-	d.Register(protocol.StreamExecution, protocol.HandlerFunc(HandleExecutionStream))
+	d.Register(protocol.StreamControl, protocol.HandlerFunc(HandleExecutionStream))
 
 	go func() {
 		var wg sync.WaitGroup
@@ -48,7 +48,7 @@ func Start(ctx context.Context, addr string,
 }
 
 func HandleExecutionStream(ctx context.Context, s *quic.Stream) error {
-	c := protocol.NewChannel[*protocolv1.Envelope](ctx, s, func() *protocolv1.Envelope {
+	c := protocol.NewChannel(ctx, s, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
 	})
 

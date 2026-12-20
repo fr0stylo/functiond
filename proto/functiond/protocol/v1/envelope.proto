@@ -10,6 +10,7 @@ message Envelope {
     Heartbeat heartbeat = 14;
     Ack ack = 15;
     Error error = 16;
+    NodeRegistration node_registration = 17;
   }
 }
 

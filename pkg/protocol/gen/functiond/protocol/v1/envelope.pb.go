@@ -30,6 +30,7 @@ type Envelope struct {
 	//	*Envelope_Heartbeat
 	//	*Envelope_Ack
 	//	*Envelope_Error
+	//	*Envelope_NodeRegistration
 	Payload       isEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -113,6 +114,15 @@ func (x *Envelope) GetError() *Error {
 	return nil
 }
 
+func (x *Envelope) GetNodeRegistration() *NodeRegistration {
+	if x != nil {
+		if x, ok := x.Payload.(*Envelope_NodeRegistration); ok {
+			return x.NodeRegistration
+		}
+	}
+	return nil
+}
+
 type isEnvelope_Payload interface {
 	isEnvelope_Payload()
 }
@@ -129,11 +139,17 @@ type Envelope_Error struct {
 	Error *Error `protobuf:"bytes,16,opt,name=error,proto3,oneof"`
 }
 
+type Envelope_NodeRegistration struct {
+	NodeRegistration *NodeRegistration `protobuf:"bytes,17,opt,name=node_registration,json=nodeRegistration,proto3,oneof"`
+}
+
 func (*Envelope_Heartbeat) isEnvelope_Payload() {}
 
 func (*Envelope_Ack) isEnvelope_Payload() {}
 
 func (*Envelope_Error) isEnvelope_Payload() {}
+
+func (*Envelope_NodeRegistration) isEnvelope_Payload() {}
 
 type NodeRegistration struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -323,14 +339,15 @@ var File_functiond_protocol_v1_envelope_proto protoreflect.FileDescriptor
 
 const file_functiond_protocol_v1_envelope_proto_rawDesc = "" +
 	"\n" +
-	"$functiond/protocol/v1/envelope.proto\x12\x15functiond.protocol.v1\"\xf7\x01\n" +
+	"$functiond/protocol/v1/envelope.proto\x12\x15functiond.protocol.v1\"\xcf\x02\n" +
 	"\bEnvelope\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x19\n" +
 	"\breply_to\x18\x02 \x01(\x04R\areplyTo\x12@\n" +
 	"\theartbeat\x18\x0e \x01(\v2 .functiond.protocol.v1.HeartbeatH\x00R\theartbeat\x12.\n" +
 	"\x03ack\x18\x0f \x01(\v2\x1a.functiond.protocol.v1.AckH\x00R\x03ack\x124\n" +
-	"\x05error\x18\x10 \x01(\v2\x1c.functiond.protocol.v1.ErrorH\x00R\x05errorB\t\n" +
+	"\x05error\x18\x10 \x01(\v2\x1c.functiond.protocol.v1.ErrorH\x00R\x05error\x12V\n" +
+	"\x11node_registration\x18\x11 \x01(\v2'.functiond.protocol.v1.NodeRegistrationH\x00R\x10nodeRegistrationB\t\n" +
 	"\apayload\"N\n" +
 	"\x10NodeRegistration\x12\x16\n" +
 	"\x06nodeid\x18\x01 \x01(\tR\x06nodeid\x12\"\n" +
@@ -367,11 +384,12 @@ var file_functiond_protocol_v1_envelope_proto_depIdxs = []int32{
 	4, // 0: functiond.protocol.v1.Envelope.heartbeat:type_name -> functiond.protocol.v1.Heartbeat
 	2, // 1: functiond.protocol.v1.Envelope.ack:type_name -> functiond.protocol.v1.Ack
 	3, // 2: functiond.protocol.v1.Envelope.error:type_name -> functiond.protocol.v1.Error
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1, // 3: functiond.protocol.v1.Envelope.node_registration:type_name -> functiond.protocol.v1.NodeRegistration
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_functiond_protocol_v1_envelope_proto_init() }
@@ -383,6 +401,7 @@ func file_functiond_protocol_v1_envelope_proto_init() {
 		(*Envelope_Heartbeat)(nil),
 		(*Envelope_Ack)(nil),
 		(*Envelope_Error)(nil),
+		(*Envelope_NodeRegistration)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

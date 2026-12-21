@@ -5,15 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"time"
 
 	"github.com/quic-go/quic-go"
+	"golang.org/x/sync/errgroup"
 
 	transport "functiond/pkg/transport/quic"
 )
 
-type SteramHandler interface {
+type StreamHandler interface {
 	Handle(ctx context.Context, stream *quic.Stream) error
 }
 
@@ -29,25 +29,34 @@ func (f HandlerFunc) Handle(
 	return f(ctx, stream)
 }
 
-var ErrorHandlerAlreadyRegistrered = errors.New("handler already registered")
+var ErrorHandlerAlreadyRegistered = errors.New("handler already registered")
+
+type Route struct {
+	direction StreamDirection
+	handler   StreamHandler
+}
 
 type Dispatcher struct {
-	handlers map[StreamKind]SteramHandler
+	handlers map[StreamKind]*Route
 }
 
 func NewDispatcher() *Dispatcher {
 	return &Dispatcher{
-		handlers: map[StreamKind]SteramHandler{},
+		handlers: map[StreamKind]*Route{},
 	}
 }
 
-func (r *Dispatcher) Register(kind StreamKind, h SteramHandler) error {
+func (r *Dispatcher) Register(direction StreamDirection, kind StreamKind, h StreamHandler) error {
 	_, ok := r.handlers[kind]
 	if ok {
-		return ErrorHandlerAlreadyRegistrered
+		return ErrorHandlerAlreadyRegistered
 	}
 
-	r.handlers[kind] = h
+	r.handlers[kind] = &Route{
+		direction: direction,
+		handler:   h,
+	}
+
 	return nil
 }
 
@@ -79,29 +88,60 @@ func (r *Dispatcher) Dispatch(ctx context.Context, stream *quic.Stream) error {
 		return fmt.Errorf("unknown stream kind: %d", kind)
 	}
 
-	return handler.Handle(ctx, stream)
+	return handler.handler.Handle(ctx, stream)
+}
+
+func (r *Dispatcher) Open(ctx context.Context, sess *transport.Session, kind StreamKind) error {
+	stream, err := OpenStream(ctx, sess, kind)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	stop := context.AfterFunc(ctx, func() {
+		stream.CancelRead(0)
+		stream.CancelWrite(0)
+	})
+	defer stop()
+
+	return r.handlers[kind].handler.Handle(ctx, stream)
+}
+
+func (r *Dispatcher) accept(ctx context.Context, session *transport.Session) error {
+	g, ctx := errgroup.WithContext(ctx)
+	for {
+		if err := ctx.Err(); err != nil {
+			break
+		}
+		stream, err := session.AcceptStream(ctx)
+		if err != nil {
+			return err
+		}
+
+		g.Go(func() error {
+			return r.Dispatch(ctx, stream)
+		})
+	}
+
+	return g.Wait()
 }
 
 func (r *Dispatcher) Serve(
 	ctx context.Context,
 	session *transport.Session,
 ) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	g, ctx := errgroup.WithContext(ctx)
 
-	for {
-		stream, err := session.AcceptStream(ctx)
-		if err != nil {
-			return err
+	for k, route := range r.handlers {
+		if route.direction == Outgoing {
+			g.Go(func() error {
+				return r.Open(ctx, session, k)
+			})
 		}
-
-		go func() {
-			if err := r.Dispatch(ctx, stream); err != nil {
-				slog.ErrorContext(ctx,
-					"stream handler failed",
-					"error", err,
-				)
-			}
-		}()
 	}
+
+	g.Go(func() error {
+		return r.accept(ctx, session)
+	})
+
+	return g.Wait()
 }

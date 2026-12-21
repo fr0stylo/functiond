@@ -9,11 +9,18 @@ import (
 
 type StreamKind uint8
 
+type StreamDirection uint8
+
 const (
 	StreamControl   StreamKind = 0x01
 	StreamExecution StreamKind = 0x02
 	StreamMonitor   StreamKind = 0x03
 	StreamArtifact  StreamKind = 0x04
+)
+
+const (
+	Incoming StreamDirection = 0x11
+	Outgoing StreamDirection = 0x12
 )
 
 func OpenStream(

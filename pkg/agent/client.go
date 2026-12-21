@@ -25,7 +25,7 @@ func Start(ctx context.Context, addr string,
 	sessions := make(chan *transport.Session)
 
 	d := protocol.NewDispatcher()
-	d.Register(protocol.StreamControl, protocol.HandlerFunc(HandleExecutionStream))
+	d.Register(protocol.Incoming, protocol.StreamControl, protocol.HandlerFunc(HandleExecutionStream))
 
 	go func() {
 		var wg sync.WaitGroup

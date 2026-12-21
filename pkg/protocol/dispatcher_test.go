@@ -46,9 +46,9 @@ func TestProtocolDispatch(t *testing.T) {
 	})
 	wantErr := errors.New("handler failed")
 	fail := streamHandlerFunc(func(context.Context, *quic.Stream) error { return wantErr })
-	require.NoError(t, dispatcher.Register(protocol.StreamControl, echo))
-	require.NoError(t, dispatcher.Register(protocol.StreamExecution, fail))
-	require.ErrorIs(t, dispatcher.Register(protocol.StreamControl, fail), protocol.ErrorHandlerAlreadyRegistrered)
+	require.NoError(t, dispatcher.Register(protocol.Incoming, protocol.StreamControl, echo))
+	require.NoError(t, dispatcher.Register(protocol.Incoming, protocol.StreamExecution, fail))
+	require.ErrorIs(t, dispatcher.Register(protocol.Incoming, protocol.StreamControl, fail), protocol.ErrorHandlerAlreadyRegistered)
 
 	deadline, _ := ctx.Deadline()
 	open := func(t *testing.T, kind protocol.StreamKind) *quic.Stream {

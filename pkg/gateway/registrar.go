@@ -5,19 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
-
-	"functiond/pkg/protocol"
-	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
-	transport "functiond/pkg/transport/quic"
 )
-
-type Node struct {
-	ID           string   `json:"id"`
-	Capabilities []string `json:"capabilities"`
-
-	session *transport.Session
-	control protocol.Sender[*protocolv1.Envelope]
-}
 
 type NodeRegistrar struct {
 	m     *sync.Mutex

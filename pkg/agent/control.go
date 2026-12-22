@@ -3,9 +3,10 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
+
 	"functiond/pkg/protocol"
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
-	"log/slog"
 
 	"github.com/quic-go/quic-go"
 )

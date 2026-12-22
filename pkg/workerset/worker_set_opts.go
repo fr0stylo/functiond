@@ -1,9 +1,10 @@
 package workerset
 
 import (
+	"time"
+
 	"functiond/pkg/pool"
 	"functiond/pkg/runtime"
-	"time"
 )
 
 type WorkerOpts interface{}

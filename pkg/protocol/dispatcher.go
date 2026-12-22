@@ -7,10 +7,10 @@ import (
 	"io"
 	"time"
 
+	transport "functiond/pkg/transport/quic"
+
 	"github.com/quic-go/quic-go"
 	"golang.org/x/sync/errgroup"
-
-	transport "functiond/pkg/transport/quic"
 )
 
 type StreamHandler interface {

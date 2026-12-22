@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+
 	"functiond/pkg/execution"
 	"functiond/pkg/pool"
 	"functiond/pkg/telemetry"
-	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
 )

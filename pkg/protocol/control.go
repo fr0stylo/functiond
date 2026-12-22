@@ -2,9 +2,10 @@ package protocol
 
 import (
 	"bufio"
-	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 	"io"
 	"sync"
+
+	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 )
 
 type Control struct {

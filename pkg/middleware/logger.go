@@ -2,9 +2,10 @@ package middleware
 
 import (
 	"context"
-	"functiond/pkg/execution"
 	"log/slog"
 	"time"
+
+	"functiond/pkg/execution"
 )
 
 func Logger(logger *slog.Logger) execution.Middleware {

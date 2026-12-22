@@ -4,10 +4,11 @@ import (
 	"container/list"
 	"context"
 	"errors"
-	"functiond/pkg/telemetry"
-	"functiond/pkg/utils"
 	"sync"
 	"time"
+
+	"functiond/pkg/telemetry"
+	"functiond/pkg/utils"
 )
 
 type Stopable interface {

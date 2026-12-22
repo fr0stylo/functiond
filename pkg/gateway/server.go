@@ -4,15 +4,15 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"functiond/pkg/protocol"
-
-	transport "functiond/pkg/transport/quic"
 	"log/slog"
+
+	"functiond/pkg/protocol"
+	transport "functiond/pkg/transport/quic"
 
 	"golang.org/x/sync/errgroup"
 )
 
-func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, handler ...protocol.StreamHandler) error {
+func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, registrar *NodeRegistrar) error {
 	server, err := transport.Listen(addr, *cert, roots)
 	if err != nil {
 		return err
@@ -34,9 +34,9 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		sessions.Go(func() error {
 			defer con.Close()
 			d := protocol.NewDispatcher()
-			for _, h := range handler {
-				d.Register(protocol.Incoming, protocol.StreamControl, h)
-			}
+
+			control := NewControlStream(registrar, con)
+			d.Register(protocol.Incoming, protocol.StreamControl, control)
 
 			return d.Serve(ctx, con)
 		})

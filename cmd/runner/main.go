@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"functiond/pkg/telemetry"
 	"log/slog"
 	"os"
 	"time"
+
+	"functiond/pkg/telemetry"
 )
 
 func main() {

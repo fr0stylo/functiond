@@ -4,3 +4,34 @@ linters:
   disable:
     - errcheck
     - unused
+
+formatters:
+  # Import grouping and formatting.
+  #
+  # gci owns the import block layout: it sorts every import and splits the
+  # block into three groups separated by a blank line, in this order:
+  #
+  #   1. standard  — the Go standard library ("fmt", "net/http", ...)
+  #   2. local     — this module's own packages ("functiond/...")
+  #   3. default   — third-party dependencies ("github.com/quic-go/quic-go", ...)
+  #
+  # `localmodule` is used instead of `prefix(functiond)` so the local group
+  # is derived from go.mod, not from a hardcoded string. It stays correct if
+  # the module path ever changes, and it works when golangci-lint is invoked
+  # from a subdirectory (CI often runs per-package).
+  #
+  # `custom-order: true` makes gci honour the section order above. Without it
+  # gci applies its own built-in priority (standard > default > custom > ...)
+  # and the local group would land after third-party imports.
+  enable:
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - localmodule
+        - default
+      custom-order: true
+  exclusions:
+    # Leave generated files (protobuf output, mockery mocks) untouched.
+    generated: lax

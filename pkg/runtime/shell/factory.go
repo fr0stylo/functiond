@@ -2,9 +2,10 @@ package shell
 
 import (
 	"context"
+	"sync/atomic"
+
 	"functiond/pkg/runtime"
 	"functiond/pkg/telemetry"
-	"sync/atomic"
 
 	"go.opentelemetry.io/otel/attribute"
 )

@@ -3,12 +3,12 @@ package workerset
 import (
 	"context"
 	"errors"
+	"sync"
+
 	"functiond/pkg/execution"
 	"functiond/pkg/pool"
 	"functiond/pkg/runtime"
 	"functiond/pkg/telemetry"
-
-	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
 )

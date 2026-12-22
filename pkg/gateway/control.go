@@ -3,21 +3,24 @@ package gateway
 import (
 	"context"
 	"errors"
-	"functiond/pkg/protocol"
-	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 	"log/slog"
 	"math/rand/v2"
 	"time"
+
+	"functiond/pkg/protocol"
+	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
+	transport "functiond/pkg/transport/quic"
 
 	"github.com/quic-go/quic-go"
 )
 
 type ControlStream struct {
 	registrar *NodeRegistrar
+	sess      *transport.Session
 }
 
-func NewControlStream() *ControlStream {
-	return &ControlStream{}
+func NewControlStream(registrar *NodeRegistrar, session *transport.Session) *ControlStream {
+	return &ControlStream{registrar: registrar, sess: session}
 }
 
 func (r *ControlStream) Handle(ctx context.Context, stream *quic.Stream) error {
@@ -36,7 +39,7 @@ func (r *ControlStream) Handle(ctx context.Context, stream *quic.Stream) error {
 		case *protocolv1.Envelope_Heartbeat:
 			return r.handleHeartbeat(ctx, t.Heartbeat)
 		case *protocolv1.Envelope_NodeRegistration:
-			return r.handleNodeRegistration(ctx, t.NodeRegistration)
+			return r.handleNodeRegistration(ctx, sender, t.NodeRegistration)
 		default:
 			return errors.ErrUnsupported
 		}
@@ -74,13 +77,15 @@ func (r *ControlStream) handleHeartbeat(ctx context.Context, msg *protocolv1.Hea
 	return nil
 }
 
-func (r *ControlStream) handleNodeRegistration(ctx context.Context, msg *protocolv1.NodeRegistration) error {
+func (r *ControlStream) handleNodeRegistration(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.NodeRegistration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	return r.registrar.RegisterNode(ctx, &Node{
+	return r.registrar.Register(ctx, &Node{
 		ID:           msg.Nodeid,
 		Capabilities: msg.Capabilities,
+		control:      sender,
+		session:      r.sess,
 	})
 }

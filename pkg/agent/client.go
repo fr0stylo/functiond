@@ -4,9 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"sync"
+
 	"functiond/pkg/protocol"
 	transport "functiond/pkg/transport/quic"
-	"sync"
 )
 
 func Start(ctx context.Context, addr string,

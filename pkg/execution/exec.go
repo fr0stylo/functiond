@@ -2,6 +2,7 @@ package execution
 
 import (
 	"context"
+
 	"functiond/pkg/telemetry"
 
 	"go.opentelemetry.io/otel/attribute"

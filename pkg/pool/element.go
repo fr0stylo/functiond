@@ -2,9 +2,10 @@ package pool
 
 import (
 	"context"
+	"time"
+
 	"functiond/pkg/telemetry"
 	"functiond/pkg/utils"
-	"time"
 )
 
 type Element[V Stopable] struct {

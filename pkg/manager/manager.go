@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"functiond/pkg/execution"
 	"sync"
+
+	"functiond/pkg/execution"
 )
 
 type WorkersSet interface {

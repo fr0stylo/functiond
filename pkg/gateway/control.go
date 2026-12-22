@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"functiond/pkg/protocol"
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
-	transport "functiond/pkg/transport/quic"
 	"log/slog"
 	"math/rand/v2"
 	"time"
@@ -13,16 +13,16 @@ import (
 )
 
 type ControlStream struct {
+	registrar *NodeRegistrar
 }
 
 func NewControlStream() *ControlStream {
 	return &ControlStream{}
 }
 
-func (r *ControlStream) Register(ctx context.Context, con *transport.Session) (*protocol.Channel[*protocolv1.Envelope], error) {
-	stream, err := protocol.OpenStream(ctx, con, protocol.StreamControl)
-	if err != nil {
-		return nil, err
+func (r *ControlStream) Handle(ctx context.Context, stream *quic.Stream) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	exec := protocol.NewChannel(ctx, stream, func() *protocolv1.Envelope {
@@ -30,21 +30,17 @@ func (r *ControlStream) Register(ctx context.Context, con *transport.Session) (*
 	})
 
 	go r.loopHeartbeat(ctx, stream, exec)
-	return exec, nil
-}
 
-func (r *ControlStream) Handle(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	switch t := msg.GetPayload().(type) {
-	case *protocolv1.Envelope_Heartbeat:
-		return r.handleHeartbeat(ctx, t.Heartbeat)
-	case *protocolv1.Envelope_NodeRegistration:
-		return r.handleNodeRegistration(ctx, t.NodeRegistration)
-	}
-
-	return nil
+	return exec.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
+		switch t := msg.GetPayload().(type) {
+		case *protocolv1.Envelope_Heartbeat:
+			return r.handleHeartbeat(ctx, t.Heartbeat)
+		case *protocolv1.Envelope_NodeRegistration:
+			return r.handleNodeRegistration(ctx, t.NodeRegistration)
+		default:
+			return errors.ErrUnsupported
+		}
+	})
 }
 
 func (r *ControlStream) loopHeartbeat(ctx context.Context, stream *quic.Stream, sender protocol.Sender[*protocolv1.Envelope]) {
@@ -79,5 +75,12 @@ func (r *ControlStream) handleHeartbeat(ctx context.Context, msg *protocolv1.Hea
 }
 
 func (r *ControlStream) handleNodeRegistration(ctx context.Context, msg *protocolv1.NodeRegistration) error {
-	return nil
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	return r.registrar.RegisterNode(ctx, &Node{
+		ID:           msg.Nodeid,
+		Capabilities: msg.Capabilities,
+	})
 }

@@ -5,26 +5,21 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"functiond/pkg/protocol"
-	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 
 	transport "functiond/pkg/transport/quic"
 	"log/slog"
-	"sync"
+
+	"golang.org/x/sync/errgroup"
 )
 
-type Handler interface {
-	Register(ctx context.Context, con *transport.Session) (*protocol.Channel[*protocolv1.Envelope], error)
-	Handle(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error
-}
-
-func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, handler ...Handler) error {
+func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, handler ...protocol.StreamHandler) error {
 	server, err := transport.Listen(addr, *cert, roots)
 	if err != nil {
 		return err
 	}
 	defer server.Close()
-	var sessions sync.WaitGroup
-	defer sessions.Wait()
+	var sessions errgroup.Group
+
 	for {
 		if err := ctx.Err(); err != nil {
 			break
@@ -36,23 +31,16 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		}
 
 		slog.Info("client connected", "id", con.PeerCertificate().Subject)
-		sessions.Go(func() {
+		sessions.Go(func() error {
 			defer con.Close()
-			var handlers sync.WaitGroup
-			defer handlers.Wait()
+			d := protocol.NewDispatcher()
 			for _, h := range handler {
-				con, err := h.Register(ctx, con)
-				if err != nil {
-					slog.Error("stream ended with error", "error", err.Error())
-				}
-				handlers.Go(func() {
-					if err := con.Run(h.Handle); err != nil {
-						slog.Error("fatal error while handling session", "error", err)
-					}
-				})
+				d.Register(protocol.Incoming, protocol.StreamControl, h)
 			}
+
+			return d.Serve(ctx, con)
 		})
 	}
 
-	return nil
+	return sessions.Wait()
 }

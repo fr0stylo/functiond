@@ -4,14 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"functiond/pkg/protocol"
-	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 	transport "functiond/pkg/transport/quic"
-	"log/slog"
 	"sync"
-
-	"github.com/quic-go/quic-go"
 )
 
 func Start(ctx context.Context, addr string,
@@ -25,7 +20,7 @@ func Start(ctx context.Context, addr string,
 	sessions := make(chan *transport.Session)
 
 	d := protocol.NewDispatcher()
-	d.Register(protocol.Incoming, protocol.StreamControl, protocol.HandlerFunc(HandleExecutionStream))
+	d.Register(protocol.Outgoing, protocol.StreamControl, &ControlHandler{})
 
 	go func() {
 		var wg sync.WaitGroup
@@ -44,26 +39,4 @@ func Start(ctx context.Context, addr string,
 	}()
 
 	return con.Run(ctx, sessions)
-}
-
-func HandleExecutionStream(ctx context.Context, s *quic.Stream) error {
-	c := protocol.NewChannel(ctx, s, func() *protocolv1.Envelope {
-		return &protocolv1.Envelope{}
-	})
-
-	return c.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
-		switch t := msg.GetPayload().(type) {
-		case *protocolv1.Envelope_Heartbeat:
-			slog.Info("heartbeat received")
-			return sender.Send(ctx, &protocolv1.Envelope{
-				ReplyTo: msg.RequestId,
-				Payload: &protocolv1.Envelope_Heartbeat{
-					Heartbeat: t.Heartbeat,
-				},
-			})
-
-		default:
-			return errors.New("payload not supported")
-		}
-	})
 }

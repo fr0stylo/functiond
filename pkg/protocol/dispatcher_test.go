@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"testing"
@@ -27,14 +28,10 @@ func (f streamHandlerFunc) Handle(ctx context.Context, stream *quic.Stream) erro
 	return f(ctx, stream)
 }
 
-func TestProtocolDispatch(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+var errHandlerFailed = errors.New("handler failed")
 
-	sender, receiver := newTestSessions(t, ctx)
-
-	dispatcher := protocol.NewDispatcher()
-	echo := streamHandlerFunc(func(_ context.Context, stream *quic.Stream) error {
+func echoHandler() streamHandlerFunc {
+	return func(_ context.Context, stream *quic.Stream) error {
 		var request protocolv1.Envelope
 		if err := protocol.ReadMessage(bufio.NewReader(stream), &request); err != nil {
 			return err
@@ -43,12 +40,27 @@ func TestProtocolDispatch(t *testing.T) {
 			RequestId: request.RequestId,
 			Payload:   &protocolv1.Envelope_Ack{Ack: &protocolv1.Ack{}},
 		})
-	})
-	wantErr := errors.New("handler failed")
-	fail := streamHandlerFunc(func(context.Context, *quic.Stream) error { return wantErr })
-	require.NoError(t, dispatcher.Register(protocol.Incoming, protocol.StreamControl, echo))
-	require.NoError(t, dispatcher.Register(protocol.Incoming, protocol.StreamExecution, fail))
-	require.ErrorIs(t, dispatcher.Register(protocol.Incoming, protocol.StreamControl, fail), protocol.ErrorHandlerAlreadyRegistered)
+	}
+}
+
+func failHandler() streamHandlerFunc {
+	return func(context.Context, *quic.Stream) error { return errHandlerFailed }
+}
+
+func TestProtocolDispatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	sender, receiver := newTestSessions(t, ctx)
+
+	dispatcher := protocol.NewDispatcher(receiver)
+	require.NoError(t, dispatcher.Handle(protocol.StreamControl, echoHandler()))
+	require.NoError(t, dispatcher.Handle(protocol.StreamExecution, failHandler()))
+	require.ErrorIs(t, dispatcher.Handle(protocol.StreamControl, failHandler()), protocol.ErrorHandlerAlreadyRegistered)
+	require.Error(t, dispatcher.Handle(0, echoHandler()), "kind 0 is invalid")
+	require.Error(t, dispatcher.Handle(protocol.StreamMonitor, nil), "nil handler is invalid")
+	require.Error(t, dispatcher.Start(0, echoHandler()), "kind 0 is invalid")
+	require.Error(t, dispatcher.Start(protocol.StreamMonitor, nil), "nil handler is invalid")
 
 	deadline, _ := ctx.Deadline()
 	open := func(t *testing.T, kind protocol.StreamKind) *quic.Stream {
@@ -87,7 +99,7 @@ func TestProtocolDispatch(t *testing.T) {
 		open(t, protocol.StreamExecution)
 		in, err := receiver.AcceptStream(ctx)
 		require.NoError(t, err)
-		require.ErrorIs(t, dispatcher.Dispatch(ctx, in), wantErr)
+		require.ErrorIs(t, dispatcher.Dispatch(ctx, in), errHandlerFailed)
 	})
 
 	t.Run("rejects unregistered stream kind", func(t *testing.T) {
@@ -109,14 +121,30 @@ func TestProtocolDispatch(t *testing.T) {
 		require.NoError(t, err)
 		require.ErrorIs(t, dispatcher.Dispatch(ctx, in), io.EOF)
 	})
+}
 
-	t.Run("serves streams until canceled", func(t *testing.T) {
+func TestProtocolServe(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	t.Run("serves incoming streams until canceled", func(t *testing.T) {
+		sender, receiver := newTestSessions(t, ctx)
+		dispatcher := protocol.NewDispatcher(receiver)
+		require.NoError(t, dispatcher.Handle(protocol.StreamControl, echoHandler()))
+
 		serveCtx, stop := context.WithCancel(ctx)
 		defer stop()
 		done := make(chan error, 1)
-		go func() { done <- dispatcher.Serve(serveCtx, receiver) }()
+		go func() { done <- dispatcher.Serve(serveCtx) }()
 
-		out := open(t, protocol.StreamControl)
+		out, err := protocol.OpenStream(ctx, sender, protocol.StreamControl)
+		require.NoError(t, err)
+		deadline, _ := ctx.Deadline()
+		require.NoError(t, out.SetDeadline(deadline))
+		t.Cleanup(func() {
+			out.CancelRead(0)
+			out.CancelWrite(0)
+		})
 		require.NoError(t, protocol.WriteMessage(out, &protocolv1.Envelope{RequestId: 7}))
 		require.NoError(t, out.Close())
 		var reply protocolv1.Envelope
@@ -130,6 +158,53 @@ func TestProtocolDispatch(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("dispatcher did not stop after cancellation")
 		}
+	})
+
+	t.Run("opens startup stream with kind header", func(t *testing.T) {
+		sender, receiver := newTestSessions(t, ctx)
+		dispatcher := protocol.NewDispatcher(receiver)
+		require.NoError(t, dispatcher.Start(protocol.StreamMonitor, streamHandlerFunc(func(ctx context.Context, _ *quic.Stream) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})))
+
+		serveCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		done := make(chan error, 1)
+		go func() { done <- dispatcher.Serve(serveCtx) }()
+
+		in, err := sender.AcceptStream(ctx)
+		require.NoError(t, err)
+		deadline, _ := ctx.Deadline()
+		require.NoError(t, in.SetDeadline(deadline))
+		t.Cleanup(func() {
+			in.CancelRead(0)
+			in.CancelWrite(0)
+		})
+		var header [1]byte
+		_, err = io.ReadFull(in, header[:])
+		require.NoError(t, err)
+		require.EqualValues(t, protocol.StreamMonitor, header[0])
+
+		stop()
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, context.Canceled)
+		case <-ctx.Done():
+			t.Fatal("dispatcher did not stop after cancellation")
+		}
+	})
+
+	t.Run("fails when startup stream ends", func(t *testing.T) {
+		_, receiver := newTestSessions(t, ctx)
+		dispatcher := protocol.NewDispatcher(receiver)
+		require.NoError(t, dispatcher.Start(protocol.StreamMonitor, streamHandlerFunc(func(context.Context, *quic.Stream) error {
+			return nil
+		})))
+
+		err := dispatcher.Serve(ctx)
+		require.ErrorIs(t, err, protocol.ErrRequiredStreamEnded)
+		require.ErrorContains(t, err, fmt.Sprintf("startup stream %d:", protocol.StreamMonitor))
 	})
 }
 

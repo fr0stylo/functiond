@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"sync"
 	"time"
 
 	transport "functiond/pkg/transport/quic"
 
 	"github.com/quic-go/quic-go"
-	"golang.org/x/sync/errgroup"
 )
 
 type StreamHandler interface {
@@ -30,118 +31,143 @@ func (f HandlerFunc) Handle(
 }
 
 var ErrorHandlerAlreadyRegistered = errors.New("handler already registered")
-
-type Route struct {
-	direction StreamDirection
-	handler   StreamHandler
-}
+var ErrRequiredStreamEnded = errors.New("required stream ended")
 
 type Dispatcher struct {
-	handlers map[StreamKind]*Route
+	session  *transport.Session
+	startup  map[StreamKind]StreamHandler
+	incoming map[StreamKind]StreamHandler
 }
 
-func NewDispatcher() *Dispatcher {
+func NewDispatcher(session *transport.Session) *Dispatcher {
 	return &Dispatcher{
-		handlers: map[StreamKind]*Route{},
+		session:  session,
+		startup:  map[StreamKind]StreamHandler{},
+		incoming: map[StreamKind]StreamHandler{},
 	}
 }
 
-func (r *Dispatcher) Register(direction StreamDirection, kind StreamKind, h StreamHandler) error {
-	_, ok := r.handlers[kind]
-	if ok {
-		return ErrorHandlerAlreadyRegistered
+func register(routes map[StreamKind]StreamHandler, kind StreamKind, h StreamHandler) error {
+	if kind == 0 || h == nil {
+		return errors.New("invalid stream route")
 	}
-
-	r.handlers[kind] = &Route{
-		direction: direction,
-		handler:   h,
+	if _, exists := routes[kind]; exists {
+		return fmt.Errorf("%w: %d", ErrorHandlerAlreadyRegistered, kind)
 	}
-
+	routes[kind] = h
 	return nil
 }
 
-func (r *Dispatcher) Dispatch(ctx context.Context, stream *quic.Stream) error {
-	defer stream.Close()
-	defer stream.CancelRead(0)
-
+func runStream(ctx context.Context, s *quic.Stream, run HandlerFunc) (err error) {
+	interrupted := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
-		stream.CancelRead(0)
-		stream.CancelWrite(0)
+		s.CancelRead(2)
+		s.CancelWrite(2)
+		close(interrupted)
 	})
-	defer stop()
+	defer func() {
+		if !stop() {
+			// Cancellation already started. Do not Close after CancelWrite.
+			<-interrupted
+			err = context.Cause(ctx)
+			return
+		}
+		if err != nil {
+			s.CancelRead(1)
+			s.CancelWrite(1)
+			return
+		}
+		s.CancelRead(0)
+		err = s.Close()
+	}()
 
-	var header [1]byte
-
-	stream.SetReadDeadline(time.Now().Add(5 * time.Second))
-
-	if _, err := io.ReadFull(stream, header[:]); err != nil {
+	if err = ctx.Err(); err != nil {
 		return err
 	}
-
-	stream.SetReadDeadline(time.Time{})
-
-	kind := StreamKind(header[0])
-
-	handler, ok := r.handlers[kind]
-	if !ok {
-		stream.CancelWrite(1)
-		return fmt.Errorf("unknown stream kind: %d", kind)
-	}
-
-	return handler.handler.Handle(ctx, stream)
+	return run(ctx, s)
 }
 
-func (r *Dispatcher) Open(ctx context.Context, sess *transport.Session, kind StreamKind) error {
-	stream, err := OpenStream(ctx, sess, kind)
+func (d *Dispatcher) Handle(
+	kind StreamKind,
+	handler StreamHandler,
+) error {
+	return register(d.incoming, kind, handler)
+}
+
+func (d *Dispatcher) Start(kind StreamKind, handler StreamHandler) error {
+	return register(d.startup, kind, handler)
+}
+
+func (d *Dispatcher) Open(ctx context.Context, kind StreamKind, h StreamHandler) error {
+	if kind == 0 || h == nil {
+		return errors.New("invalid outbound stream")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s, err := d.session.OpenStream(ctx)
 	if err != nil {
 		return err
 	}
-	defer stream.Close()
-	stop := context.AfterFunc(ctx, func() {
-		stream.CancelRead(0)
-		stream.CancelWrite(0)
-	})
-	defer stop()
 
-	return r.handlers[kind].handler.Handle(ctx, stream)
-}
-
-func (r *Dispatcher) accept(ctx context.Context, session *transport.Session) error {
-	g, ctx := errgroup.WithContext(ctx)
-	for {
-		if err := ctx.Err(); err != nil {
-			break
-		}
-		stream, err := session.AcceptStream(ctx)
-		if err != nil {
+	return runStream(ctx, s, HandlerFunc(func(ctx context.Context, s *quic.Stream) error {
+		if _, err := s.Write([]byte{byte(kind)}); err != nil {
 			return err
 		}
+		return h.Handle(ctx, s)
+	}))
+}
 
-		g.Go(func() error {
-			return r.Dispatch(ctx, stream)
+func (d *Dispatcher) Dispatch(ctx context.Context, s *quic.Stream) error {
+	return runStream(ctx, s, HandlerFunc(func(ctx context.Context, s *quic.Stream) error {
+		if err := s.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			return err
+		}
+		var b [1]byte
+		if _, err := io.ReadFull(s, b[:]); err != nil {
+			return err
+		}
+		if err := s.SetReadDeadline(time.Time{}); err != nil {
+			return err
+		}
+		kind := StreamKind(b[0])
+		h, ok := d.incoming[kind]
+		if !ok {
+			return fmt.Errorf("unknown stream kind: %d", kind)
+		}
+		return h.Handle(ctx, s)
+	}))
+}
+
+func (d *Dispatcher) Serve(parent context.Context) error {
+	ctx, end := context.WithCancelCause(parent)
+	defer end(nil)
+	var workers sync.WaitGroup
+
+	for kind, h := range d.startup {
+		workers.Go(func() {
+			err := d.Open(ctx, kind, h)
+			if err == nil {
+				err = ErrRequiredStreamEnded
+			}
+			end(fmt.Errorf("startup stream %d: %w", kind, err))
 		})
 	}
 
-	return g.Wait()
-}
-
-func (r *Dispatcher) Serve(
-	ctx context.Context,
-	session *transport.Session,
-) error {
-	g, ctx := errgroup.WithContext(ctx)
-
-	for k, route := range r.handlers {
-		if route.direction == Outgoing {
-			g.Go(func() error {
-				return r.Open(ctx, session, k)
-			})
+	for {
+		s, err := d.session.AcceptStream(ctx)
+		if err != nil {
+			end(err)
+			break
 		}
+		workers.Go(func() {
+			if err := d.Dispatch(ctx, s); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "stream failed", "error", err)
+			}
+		})
 	}
 
-	g.Go(func() error {
-		return r.accept(ctx, session)
-	})
-
-	return g.Wait()
+	_ = d.session.Close()
+	workers.Wait()
+	return context.Cause(ctx)
 }

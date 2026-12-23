@@ -20,9 +20,6 @@ func Start(ctx context.Context, addr string,
 	con := transport.NewClient(addr, name, *cert, roots)
 	sessions := make(chan *transport.Session)
 
-	d := protocol.NewDispatcher()
-	d.Register(protocol.Outgoing, protocol.StreamControl, &ControlHandler{})
-
 	go func() {
 		var wg sync.WaitGroup
 		defer wg.Wait()
@@ -33,7 +30,9 @@ func Start(ctx context.Context, addr string,
 				return
 			case sess := <-sessions:
 				wg.Go(func() {
-					d.Serve(ctx, sess)
+					d := protocol.NewDispatcher(sess)
+					d.Start(protocol.StreamControl, &ControlHandler{})
+					d.Serve(ctx)
 				})
 			}
 		}

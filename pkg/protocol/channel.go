@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"time"
 
 	"github.com/quic-go/quic-go"
 	"golang.org/x/sync/errgroup"
@@ -86,11 +87,16 @@ func (r *Channel[T]) Run(handler MessageHandler[T]) error {
 
 	g, ctx := errgroup.WithContext(r.ctx)
 
+	interrupted := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
-		r.stream.CancelRead(0)
-		r.stream.CancelWrite(0)
+		_ = r.stream.SetDeadline(time.Now())
+		close(interrupted)
 	})
-	defer stop()
+	defer func() {
+		if !stop() {
+			<-interrupted
+		}
+	}()
 
 	g.Go(func() error {
 		return r.rloop(ctx, handler)

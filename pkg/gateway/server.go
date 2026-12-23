@@ -33,12 +33,12 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		slog.Info("client connected", "id", con.PeerCertificate().Subject)
 		sessions.Go(func() error {
 			defer con.Close()
-			d := protocol.NewDispatcher()
+			d := protocol.NewDispatcher(con)
 
 			control := NewControlStream(registrar, con)
-			d.Register(protocol.Incoming, protocol.StreamControl, control)
+			d.Handle(protocol.StreamControl, control)
 
-			return d.Serve(ctx, con)
+			return d.Serve(ctx)
 		})
 	}
 

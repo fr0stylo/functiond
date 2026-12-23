@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bufio"
 	"context"
 
 	"functiond/pkg/execution"
@@ -17,11 +16,17 @@ type ExecutionExchange struct {
 }
 
 func (r *ExecutionExchange) Handle(ctx context.Context, s *quic.Stream) error {
-	protocol.WriteMessage(s, &protocolv1.Envelope{})
-
-	var res protocolv1.Envelope
-	protocol.ReadMessage(bufio.NewReader(s), &res)
-	return nil
+	ch := protocol.NewChannel(ctx, s, func() *protocolv1.Envelope {
+		return &protocolv1.Envelope{}
+	})
+	// this is only adding to queue for sending up until .Run is called
+	ch.Send(ctx, &protocolv1.Envelope{})
+	return ch.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {
+		// TODO implement execution exchange handler
+		// Create protocol message type
+		// Add handling here
+		return nil
+	})
 }
 
 type ExecutionStream struct {

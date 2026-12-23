@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"log/slog"
 
 	"functiond/pkg/protocol"
@@ -27,7 +28,7 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 
 		con, err := server.Accept(ctx)
 		if err != nil {
-			return err
+			return errors.Join(err, sessions.Wait())
 		}
 
 		slog.Info("client connected", "id", con.PeerCertificate().Subject)
@@ -35,8 +36,22 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 			defer con.Close()
 			d := protocol.NewDispatcher(con)
 
-			control := NewControlStream(registrar, con)
-			d.Handle(protocol.StreamControl, control)
+			exec := NewExecutionClient(d)
+			control := NewControlStream()
+			if err := d.Handle(protocol.StreamControl, control); err != nil {
+				return err
+			}
+
+			control.OnRegistration(func(ctx context.Context, node *Node) error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+
+				node.Control = control
+				node.Execution = exec
+
+				return registrar.Register(ctx, node)
+			})
 
 			return d.Serve(ctx)
 		})

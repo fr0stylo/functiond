@@ -9,18 +9,21 @@ import (
 
 	"functiond/pkg/protocol"
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
-	transport "functiond/pkg/transport/quic"
 
 	"github.com/quic-go/quic-go"
 )
 
+type RegistrationCallback func(
+	ctx context.Context,
+	node *Node,
+) error
+
 type ControlStream struct {
-	registrar *NodeRegistrar
-	sess      *transport.Session
+	onRegistration RegistrationCallback
 }
 
-func NewControlStream(registrar *NodeRegistrar, session *transport.Session) *ControlStream {
-	return &ControlStream{registrar: registrar, sess: session}
+func NewControlStream() *ControlStream {
+	return &ControlStream{}
 }
 
 func (r *ControlStream) Handle(ctx context.Context, stream *quic.Stream) error {
@@ -82,10 +85,18 @@ func (r *ControlStream) handleNodeRegistration(ctx context.Context, sender proto
 		return err
 	}
 
-	return r.registrar.Register(ctx, &Node{
+	n := &Node{
 		ID:           msg.Nodeid,
 		Capabilities: msg.Capabilities,
-		control:      sender,
-		session:      r.sess,
-	})
+	}
+
+	if r.onRegistration != nil {
+		return r.onRegistration(ctx, n)
+	}
+
+	return nil
+}
+
+func (r *ControlStream) OnRegistration(f RegistrationCallback) {
+	r.onRegistration = f
 }

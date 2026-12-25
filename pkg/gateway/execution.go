@@ -18,7 +18,7 @@ type ExecutionExchange struct {
 func (r *ExecutionExchange) Handle(ctx context.Context, s *quic.Stream) error {
 	ch := protocol.NewChannel(ctx, s, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
-	})
+	}, protocol.EnvelopeTraceContext{})
 	// this is only adding to queue for sending up until .Run is called
 	ch.Send(ctx, &protocolv1.Envelope{})
 	return ch.Run(func(ctx context.Context, sender protocol.Sender[*protocolv1.Envelope], msg *protocolv1.Envelope) error {

@@ -22,14 +22,20 @@ func TestChannelExchangesMessagesAndStopsAtEOF(t *testing.T) {
 	require.NoError(t, err)
 	deadline, _ := ctx.Deadline()
 	require.NoError(t, out.SetDeadline(deadline))
-	require.NoError(t, protocol.WriteMessage(out, &protocolv1.Envelope{RequestId: 1}))
+	const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	const tracestate = "vendor=value"
+	require.NoError(t, protocol.WriteMessage(out, &protocolv1.Envelope{
+		RequestId:   1,
+		Traceparent: traceparent,
+		Tracestate:  tracestate,
+	}))
 	in, err := receiver.AcceptStream(ctx)
 	require.NoError(t, err)
 	require.NoError(t, in.SetDeadline(deadline))
 
 	channel := protocol.NewChannel(ctx, in, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
-	})
+	}, protocol.EnvelopeTraceContext{})
 	var received []*protocolv1.Envelope
 	done := make(chan error, 1)
 	go func() {
@@ -43,9 +49,13 @@ func TestChannelExchangesMessagesAndStopsAtEOF(t *testing.T) {
 	var reply protocolv1.Envelope
 	require.NoError(t, protocol.ReadMessage(reader, &reply))
 	require.Equal(t, uint64(11), reply.RequestId)
+	require.Equal(t, traceparent, reply.GetTraceparent())
+	require.Equal(t, tracestate, reply.GetTracestate())
 	require.NoError(t, protocol.WriteMessage(out, &protocolv1.Envelope{RequestId: 2}))
 	require.NoError(t, protocol.ReadMessage(reader, &reply))
 	require.Equal(t, uint64(12), reply.RequestId)
+	require.Empty(t, reply.GetTraceparent())
+	require.Empty(t, reply.GetTracestate())
 	require.NoError(t, out.Close())
 
 	select {
@@ -74,7 +84,7 @@ func TestChannelReturnsTruncatedFrameError(t *testing.T) {
 
 	channel := protocol.NewChannel(ctx, in, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
-	})
+	}, nil)
 	err = channel.Run(func(context.Context, protocol.Sender[*protocolv1.Envelope], *protocolv1.Envelope) error {
 		t.Error("handler received an incomplete message")
 		return nil

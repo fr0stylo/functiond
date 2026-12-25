@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"log/slog"
 	"math/rand/v2"
 	"time"
 
@@ -54,6 +55,8 @@ func (c *Client) Run(ctx context.Context, sessions chan<- *Session) error {
 			}
 			_ = s.Close()
 			delay = initialDelay
+		} else if ctx.Err() == nil {
+			slog.WarnContext(ctx, "QUIC connection attempt failed", "addr", c.addr, "error", err)
 		}
 		select {
 		case <-ctx.Done():

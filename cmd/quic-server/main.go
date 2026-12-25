@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"functiond/cmd/internal/quicdemo"
 	"functiond/pkg/gateway"
+	"functiond/pkg/telemetry"
 )
 
 func main() {
@@ -26,6 +28,18 @@ func main() {
 	defer stop()
 
 	registrar := gateway.NewNodeRegistrar()
+
+	shutdown, err := telemetry.InitTracing(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdown(flushCtx); err != nil {
+			log.Printf("trace shutdown: %v", err)
+		}
+	}()
 
 	if err := gateway.Start(
 		ctx, *addr, &cert, roots, registrar,

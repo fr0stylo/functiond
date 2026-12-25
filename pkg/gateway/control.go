@@ -10,6 +10,8 @@ import (
 	"functiond/pkg/protocol"
 	protocolv1 "functiond/pkg/protocol/gen/functiond/protocol/v1"
 
+	"functiond/pkg/telemetry"
+
 	"github.com/quic-go/quic-go"
 )
 
@@ -33,7 +35,7 @@ func (r *ControlStream) Handle(ctx context.Context, stream *quic.Stream) error {
 
 	exec := protocol.NewChannel(ctx, stream, func() *protocolv1.Envelope {
 		return &protocolv1.Envelope{}
-	})
+	}, protocol.EnvelopeTraceContext{})
 
 	go r.loopHeartbeat(ctx, stream, exec)
 
@@ -56,7 +58,8 @@ func (r *ControlStream) loopHeartbeat(ctx context.Context, stream *quic.Stream, 
 	for {
 		select {
 		case <-t.C:
-			sender.Send(ctx, &protocolv1.Envelope{
+			sendCtx, span := telemetry.CreateChildSpan(ctx, "gateway.heartbeat.send")
+			err := sender.Send(sendCtx, &protocolv1.Envelope{
 				RequestId: rand.Uint64(),
 				Payload: &protocolv1.Envelope_Heartbeat{
 					Heartbeat: &protocolv1.Heartbeat{
@@ -64,6 +67,8 @@ func (r *ControlStream) loopHeartbeat(ctx context.Context, stream *quic.Stream, 
 					},
 				},
 			})
+			telemetry.SetError(span, err)
+			span.End()
 		case <-ctx.Done():
 			return
 		case <-stream.Context().Done():

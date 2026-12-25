@@ -4,13 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"log/slog"
+	"sync"
 
 	"functiond/pkg/protocol"
 	transport "functiond/pkg/transport/quic"
-
-	"golang.org/x/sync/errgroup"
 )
 
 func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.CertPool, registrar *NodeRegistrar) error {
@@ -19,7 +17,8 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 		return err
 	}
 	defer server.Close()
-	var sessions errgroup.Group
+	var sessions sync.WaitGroup
+	defer sessions.Wait()
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -28,18 +27,19 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 
 		con, err := server.Accept(ctx)
 		if err != nil {
-			return errors.Join(err, sessions.Wait())
+			return err
 		}
 
 		slog.Info("client connected", "id", con.PeerCertificate().Subject)
-		sessions.Go(func() error {
+		sessions.Go(func() {
 			defer con.Close()
 			d := protocol.NewDispatcher(con)
 
 			exec := NewExecutionClient(d)
 			control := NewControlStream()
 			if err := d.Handle(protocol.StreamControl, control); err != nil {
-				return err
+				slog.ErrorContext(ctx, "handler error", "err", err)
+				return
 			}
 
 			control.OnRegistration(func(ctx context.Context, node *Node) error {
@@ -53,9 +53,12 @@ func Start(ctx context.Context, addr string, cert *tls.Certificate, roots *x509.
 				return registrar.Register(ctx, node)
 			})
 
-			return d.Serve(ctx)
+			if err := d.Serve(ctx); err != nil {
+				slog.ErrorContext(ctx, "error while serving stream", "err", err)
+			}
+			return
 		})
 	}
 
-	return sessions.Wait()
+	return nil
 }
